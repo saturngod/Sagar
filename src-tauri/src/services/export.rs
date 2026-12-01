@@ -67,6 +67,10 @@ pub fn export_epub(data_dir: &Path, request: ExportRequest) -> Result<ExportOutc
         )?;
     }
 
+    // Original books regenerate their skeleton so the package title, author,
+    // language and chapter list match the current Book Settings.
+    crate::services::authoring::sync_snapshot(data_dir, &request.project_id)?;
+
     let review = storage::documents::review(&conn, &request.project_id)?;
     match request.mode.as_str() {
         "completed" if !review.complete => {

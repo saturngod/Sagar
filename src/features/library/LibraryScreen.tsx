@@ -18,6 +18,7 @@ import type { AppearancePreferences } from "../settings/AppearanceSettings";
 import { StylesheetDialog } from "../stylesheets/StylesheetDialog";
 import { BatchTranslationBar } from "../translator/BatchTranslationBar";
 import { BookSettingsDialog } from "../workspace/BookSettingsDialog";
+import { NewBookDialog } from "./NewBookDialog";
 
 type LibraryView = "table" | "grid";
 const LIBRARY_VIEW_KEY = "sagar.library-view";
@@ -61,6 +62,7 @@ export function LibraryScreen({ onOpenProject, appearance }: LibraryScreenProps)
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [bookSettings, setBookSettings] = useState<ProjectSummary | null>(null);
   const [bookCss, setBookCss] = useState<ProjectSummary | null>(null);
+  const [newBookOpen, setNewBookOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -160,6 +162,14 @@ export function LibraryScreen({ onOpenProject, appearance }: LibraryScreenProps)
             }}
           >
             <Icon name="settings" />
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={importingName !== null}
+            onClick={() => setNewBookOpen(true)}
+          >
+            <Icon name="edit" /> {t("New book")}
           </button>
           <button
             type="button"
@@ -280,7 +290,11 @@ export function LibraryScreen({ onOpenProject, appearance }: LibraryScreenProps)
           <div className="empty-state">
             <Icon name="book" size={36} />
             <h3 className="empty-state__heading">{t("Add your first book")}</h3>
-            <p>{t("Import an EPUB to start translating.")}</p>
+            <p>
+              {t(
+                "Import an EPUB to start translating, or start a new book to write your own.",
+              )}
+            </p>
           </div>
         ) : null}
         {library.status === "ready" && library.projects.length > 0 ? (
@@ -323,6 +337,16 @@ export function LibraryScreen({ onOpenProject, appearance }: LibraryScreenProps)
                 : current,
             )
           }
+        />
+      ) : null}
+
+      {newBookOpen ? (
+        <NewBookDialog
+          onClose={() => setNewBookOpen(false)}
+          onCreated={(result) => {
+            setNewBookOpen(false);
+            onOpenProject(result.project.id, result.warnings);
+          }}
         />
       ) : null}
 
@@ -497,9 +521,16 @@ function ProjectRow({
           </span>
           <span className="project-row__meta">
             {project.author ?? t("Unknown author")}{" "}
-            <span className="project-row__language">
-              {project.sourceLanguage ?? "—"} → {project.targetLanguage}
-            </span>
+            {project.kind === "original" ? (
+              <span className="project-row__badge">
+                <Icon name="edit" size={12} />
+                {t("Written in Sagar")} · {project.targetLanguage}
+              </span>
+            ) : (
+              <span className="project-row__language">
+                {project.sourceLanguage ?? "—"} → {project.targetLanguage}
+              </span>
+            )}
           </span>
         </span>
         <span

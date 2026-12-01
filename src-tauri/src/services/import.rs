@@ -96,6 +96,7 @@ pub fn import_epub_with_app_language(
         source_language: parsed.metadata.language.clone(),
         target_language: target_language.to_string(),
         created_at: now,
+        kind: "translation".into(),
     };
 
     let mut new_chapters = Vec::new();

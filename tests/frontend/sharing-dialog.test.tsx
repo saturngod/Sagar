@@ -138,6 +138,7 @@ async function exercise(
             unsupportedBlocks: 0,
             createdAt: "",
             updatedAt: "",
+            kind: "translation",
           },
           chapters: ["draft", "empty"].map((id, spineIndex) => ({
             id,

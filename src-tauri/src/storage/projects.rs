@@ -18,6 +18,8 @@ pub struct NewProject {
     pub source_language: Option<String>,
     pub target_language: String,
     pub created_at: String,
+    /// `translation` or `original`.
+    pub kind: String,
 }
 
 pub struct NewChapter {
@@ -49,8 +51,8 @@ pub fn create_project(
     let tx = crate::storage::begin_write(conn)?;
     tx.execute(
         "INSERT INTO projects (id, source_sha256, source_snapshot_path, title, author,
-            source_language, created_at, updated_at, original_source_path, target_language)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8, ?9)",
+            source_language, created_at, updated_at, original_source_path, target_language, kind)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8, ?9, ?10)",
         rusqlite::params![
             project.id,
             project.source_sha256,
@@ -61,6 +63,7 @@ pub fn create_project(
             project.created_at,
             project.original_source_path,
             project.target_language,
+            project.kind,
         ],
     )?;
     for (chapter, blocks) in chapters {
@@ -117,7 +120,7 @@ pub fn find_by_source_hash(
     let mut stmt = conn.prepare(
         "SELECT p.id, p.title, p.author, p.source_language, p.target_language,
                 p.created_at, p.updated_at,
-                COALESCE(s.total, 0), COALESCE(s.reviewed, 0), COALESCE(s.unsupported, 0)
+                COALESCE(s.total, 0), COALESCE(s.reviewed, 0), COALESCE(s.unsupported, 0), p.kind
          FROM projects p
          LEFT JOIN project_progress s ON s.project_id = p.id
          WHERE p.source_sha256 = ?1
@@ -136,7 +139,7 @@ pub fn list_projects(conn: &Connection) -> Result<Vec<ProjectSummary>, AppError>
     let mut stmt = conn.prepare(
         "SELECT p.id, p.title, p.author, p.source_language, p.target_language,
                 p.created_at, p.updated_at,
-                COALESCE(s.total, 0), COALESCE(s.reviewed, 0), COALESCE(s.unsupported, 0)
+                COALESCE(s.total, 0), COALESCE(s.reviewed, 0), COALESCE(s.unsupported, 0), p.kind
          FROM projects p
          LEFT JOIN project_progress s ON s.project_id = p.id
          ORDER BY p.updated_at DESC, p.id",
@@ -153,7 +156,7 @@ pub fn get_project(conn: &Connection, project_id: &str) -> Result<ProjectSummary
     let mut stmt = conn.prepare(
         "SELECT p.id, p.title, p.author, p.source_language, p.target_language,
                 p.created_at, p.updated_at,
-                COALESCE(s.total, 0), COALESCE(s.reviewed, 0), COALESCE(s.unsupported, 0)
+                COALESCE(s.total, 0), COALESCE(s.reviewed, 0), COALESCE(s.unsupported, 0), p.kind
          FROM projects p
          LEFT JOIN project_progress s ON s.project_id = p.id
          WHERE p.id = ?1",
@@ -233,5 +236,6 @@ fn project_from_row(row: &rusqlite::Row<'_>) -> Result<ProjectSummary, rusqlite:
         total_blocks: row.get(7)?,
         reviewed_blocks: row.get(8)?,
         unsupported_blocks: row.get(9)?,
+        kind: row.get(10)?,
     })
 }

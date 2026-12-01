@@ -71,3 +71,50 @@ test("header picker includes volume context and indents grouped chapters", async
     container.remove();
   }
 });
+
+test("original books show add, move, rename and delete controls for the active chapter", async () => {
+  const window = new Window();
+  Object.assign(globalThis, { window, document: window.document, navigator: window.navigator,
+    HTMLElement: window.HTMLElement, HTMLButtonElement: window.HTMLButtonElement,
+    Node: window.Node, Element: window.Element, IS_REACT_ACT_ENVIRONMENT: true });
+  const chapters: ChapterSummary[] = ["a", "b"].map((id, spineIndex) => ({
+    id, spineIndex, title: `အခန်း ${id}`, resourceHref: `OEBPS/text/${id}.xhtml`,
+    status: "not_started", totalBlocks: 0, reviewedBlocks: 0, unsupportedBlocks: 0, navigationGroups: [],
+  }));
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const calls: string[] = [];
+  const render = (active: string, list = chapters) => root.render(createElement(ChapterSidebar, {
+    chapters: list, activeChapterId: active, chapterStatusOverride: null, onSelect: () => {},
+    manage: {
+      busy: false,
+      onAdd: () => calls.push("add"),
+      onRename: (chapter) => calls.push(`rename:${chapter.id}`),
+      onDelete: (chapter) => calls.push(`delete:${chapter.id}`),
+      onMove: (chapter, offset) => calls.push(`move:${chapter.id}:${offset}`),
+    },
+  }));
+  const button = (label: string) =>
+    container.querySelector<HTMLButtonElement>(`button[aria-label^="${label}"]`)!;
+  try {
+    await act(async () => render("a"));
+    expect(container.querySelectorAll(".chapter-list__actions").length).toBe(1);
+    expect(button("Move chapter up").disabled).toBe(true);
+    expect(button("Move chapter down").disabled).toBe(false);
+    await act(async () => {
+      button("Add chapter").click();
+      button("Move chapter down").click();
+      button("Rename chapter").click();
+      button("Delete chapter").click();
+    });
+    expect(calls).toEqual(["add", "move:a:1", "rename:a", "delete:a"]);
+    await act(async () => render("b"));
+    expect(button("Move chapter down").disabled).toBe(true);
+    await act(async () => render("a", chapters.slice(0, 1)));
+    expect(button("Delete chapter").disabled).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});

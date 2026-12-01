@@ -99,6 +99,73 @@ pub async fn import_epub(
 }
 
 #[tauri::command]
+pub async fn create_book(
+    app: AppHandle,
+    input: services::authoring::NewBookInput,
+) -> Result<ImportResult, AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || services::authoring::create_book(&data_dir, input)).await
+}
+
+#[tauri::command]
+pub async fn add_book_chapter(
+    app: AppHandle,
+    project_id: String,
+    title: String,
+    after_chapter_id: Option<String>,
+) -> Result<services::authoring::ChapterChange, AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || {
+        services::authoring::add_chapter(
+            &data_dir,
+            &project_id,
+            &title,
+            after_chapter_id.as_deref(),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn rename_book_chapter(
+    app: AppHandle,
+    project_id: String,
+    chapter_id: String,
+    title: String,
+) -> Result<services::authoring::ChapterChange, AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || {
+        services::authoring::rename_chapter(&data_dir, &project_id, &chapter_id, &title)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_book_chapter(
+    app: AppHandle,
+    project_id: String,
+    chapter_id: String,
+) -> Result<services::authoring::ChapterChange, AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || services::authoring::delete_chapter(&data_dir, &project_id, &chapter_id))
+        .await
+}
+
+#[tauri::command]
+pub async fn move_book_chapter(
+    app: AppHandle,
+    project_id: String,
+    chapter_id: String,
+    offset: i64,
+) -> Result<services::authoring::ChapterChange, AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || {
+        services::authoring::move_chapter(&data_dir, &project_id, &chapter_id, offset)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn list_projects(app: AppHandle) -> Result<Vec<ProjectSummary>, AppError> {
     let data_dir = app_data_dir(&app)?;
     run_blocking(move || services::projects::list_projects(&data_dir)).await

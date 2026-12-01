@@ -6,6 +6,7 @@ import { Icon } from "../../components/Icon";
 import { StatusNotice } from "../../components/StatusNotice";
 import { formatChapterHtml } from "../../lib/html/format";
 import { useTranslation } from "../../lib/i18n";
+import { htmlToMarkdown, markdownLosses, markdownToHtml } from "../../lib/markdown";
 import { validateChapterHtml } from "../../lib/tauri/commands";
 import type { ChapterContent } from "../../types/chapter";
 import { PaneSearchBar, PaneSearchButton } from "../workspace/PaneSearchBar";
@@ -65,6 +66,7 @@ export function TargetPane({
   aiOpen,
   onOpenAi,
   onCloseAi,
+  authoring = false,
 }: {
   projectId: string;
   content: ChapterContent | null;
@@ -78,6 +80,8 @@ export function TargetPane({
   onEnterReadingMode: (trigger: HTMLElement) => void;
   aiOpen: boolean;
   onOpenAi: () => void;
+  /** Writing an original book: no source text, AI translation or keep-original. */
+  authoring?: boolean;
   onCloseAi: () => void;
 }) {
   const { t } = useTranslation();
@@ -101,7 +105,14 @@ export function TargetPane({
   const [imagePicker, setImagePicker] = useState(false);
   const [fixConfirmOpen, setFixConfirmOpen] = useState(false);
   const [formattingOpen, setFormattingOpen] = useState(false);
-  const [view, setView] = useState<"rich" | "html">("rich");
+  const [view, setView] = useState<"rich" | "html" | "markdown">("rich");
+  const [markdownText, setMarkdownText] = useState("");
+  const [markdownLost, setMarkdownLost] = useState<string[]>([]);
+  // Markdown edits are blocked until the user accepts losing markup that
+  // Markdown cannot represent (invariant: no silent loss).
+  const [markdownUnlocked, setMarkdownUnlocked] = useState(false);
+  /** HTML the Markdown view last produced or loaded, to spot outside edits. */
+  const markdownSource = useRef<string | null>(null);
   const [viewError, setViewError] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const viewRef = useRef(view);
@@ -158,7 +169,7 @@ export function TargetPane({
     getRoot: useCallback(
       (pane: HTMLElement) =>
         pane.querySelector<HTMLElement>(
-          view === "html" ? ".html-code-editor__highlight" : ".chapter-editor",
+          view === "rich" ? ".chapter-editor" : ".html-code-editor__highlight",
         ),
       [view],
     ),
@@ -265,20 +276,52 @@ export function TargetPane({
     setViewError(null);
     setView("html");
   }, [editor]);
+  const loadMarkdown = useCallback((html: string) => {
+    markdownSource.current = html;
+    setMarkdownText(htmlToMarkdown(html));
+    const losses = markdownLosses(html);
+    setMarkdownLost(losses);
+    setMarkdownUnlocked(losses.length === 0);
+  }, []);
+  const showMarkdown = useCallback(() => {
+    loadMarkdown(currentHtml.current);
+    setImagePicker(false);
+    setViewError(null);
+    setView("markdown");
+  }, [loadMarkdown]);
+  // An outside update (AI insert, reload) refreshes the Markdown text.
+  useEffect(() => {
+    if (view === "markdown" && draftHtml !== markdownSource.current)
+      loadMarkdown(draftHtml);
+  }, [draftHtml, loadMarkdown, view]);
+  const reviewed = editor.draft?.status === "reviewed";
+  const reviewLabel = authoring
+    ? reviewed
+      ? t("Chapter complete")
+      : t("Mark chapter complete")
+    : reviewed
+      ? t("Chapter reviewed")
+      : t("Mark chapter reviewed");
   return (
     <section
       ref={search.paneRef}
       className={`pane pane--target${immersive ? " pane--immersive" : ""}`}
       aria-labelledby={immersive ? undefined : "target-pane-heading"}
-      aria-label={immersive ? t("Translation chapter content") : undefined}
+      aria-label={
+        immersive
+          ? authoring
+            ? t("Chapter content")
+            : t("Translation chapter content")
+          : undefined
+      }
     >
       <div className="pane__header">
         <h2 className="pane__heading" id="target-pane-heading">
-          {t("Translation")}
+          {authoring ? t("Writing") : t("Translation")}
         </h2>
         <fieldset
           className="view-switch view-switch--icons"
-          aria-label={t("Translation view")}
+          aria-label={authoring ? t("Editor view") : t("Translation view")}
         >
           <button
             type="button"
@@ -306,31 +349,44 @@ export function TargetPane({
           >
             <Icon name="code" />
           </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t("Markdown view")}
+            title={t("Markdown view")}
+            aria-pressed={view === "markdown"}
+            disabled={switching || !editor.draft}
+            onClick={showMarkdown}
+          >
+            <Icon name="markdown" />
+          </button>
         </fieldset>
         <PaneSearchButton
           search={search}
-          label={t("Search translation")}
+          label={authoring ? t("Search chapter") : t("Search translation")}
           controls="target-pane-search"
           disabled={!searchReady}
         />
-        <button
-          type="button"
-          className="icon-button"
-          disabled={!editor.draft || editor.draft.conflict}
-          aria-label={
-            aiRunning
-              ? t("AI translation is running in the background")
-              : t("Generate an AI translation proposal")
-          }
-          title={
-            aiRunning
-              ? t("AI translation is running in the background")
-              : t("Generate an AI translation proposal")
-          }
-          onClick={onOpenAi}
-        >
-          <Icon name="sparkles" spin={aiRunning} />
-        </button>
+        {authoring ? null : (
+          <button
+            type="button"
+            className="icon-button"
+            disabled={!editor.draft || editor.draft.conflict}
+            aria-label={
+              aiRunning
+                ? t("AI translation is running in the background")
+                : t("Generate an AI translation proposal")
+            }
+            title={
+              aiRunning
+                ? t("AI translation is running in the background")
+                : t("Generate an AI translation proposal")
+            }
+            onClick={onOpenAi}
+          >
+            <Icon name="sparkles" spin={aiRunning} />
+          </button>
+        )}
         {view === "rich" ? (
           <button
             type="button"
@@ -350,16 +406,8 @@ export function TargetPane({
             type="button"
             className="icon-button chapter-review-button"
             aria-pressed={editor.draft?.status === "reviewed"}
-            aria-label={
-              editor.draft?.status === "reviewed"
-                ? t("Chapter reviewed")
-                : t("Mark chapter reviewed")
-            }
-            title={
-              editor.draft?.status === "reviewed"
-                ? t("Chapter reviewed")
-                : t("Mark chapter reviewed")
-            }
+            aria-label={reviewLabel}
+            title={reviewLabel}
             disabled={
               !editor.draft || !hasContent(editor.draft.html) || editor.draft.conflict
             }
@@ -367,32 +415,42 @@ export function TargetPane({
           >
             <Icon name="check" />
           </button>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={
-              editor.draft?.status === "skipped"
-                ? t("Write translation")
-                : t("Keep original chapter")
-            }
-            title={
-              editor.draft?.status === "skipped"
-                ? t("Write translation")
-                : t("Keep original chapter")
-            }
-            disabled={!editor.draft || editor.draft.conflict}
-            onClick={() =>
-              editor.setStatus(editor.draft?.status === "skipped" ? "draft" : "skipped")
-            }
-          >
-            <Icon name={editor.draft?.status === "skipped" ? "edit" : "keep"} />
-          </button>
+          {authoring ? null : (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={
+                editor.draft?.status === "skipped"
+                  ? t("Write translation")
+                  : t("Keep original chapter")
+              }
+              title={
+                editor.draft?.status === "skipped"
+                  ? t("Write translation")
+                  : t("Keep original chapter")
+              }
+              disabled={!editor.draft || editor.draft.conflict}
+              onClick={() =>
+                editor.setStatus(editor.draft?.status === "skipped" ? "draft" : "skipped")
+              }
+            >
+              <Icon name={editor.draft?.status === "skipped" ? "edit" : "keep"} />
+            </button>
+          )}
         </div>
         <button
           type="button"
           className="icon-button"
-          aria-label={t("Read translation in full view")}
-          title={t("Read translation in full view")}
+          aria-label={
+            authoring
+              ? t("Read chapter in full view")
+              : t("Read translation in full view")
+          }
+          title={
+            authoring
+              ? t("Read chapter in full view")
+              : t("Read translation in full view")
+          }
           disabled={!content || !editor.draft || loading || !!error}
           onClick={(event) => onEnterReadingMode(event.currentTarget)}
         >
@@ -402,7 +460,7 @@ export function TargetPane({
       <PaneSearchBar
         id="target-pane-search"
         search={search}
-        label={t("Search translation")}
+        label={authoring ? t("Search chapter") : t("Search translation")}
       />
       <div
         id="translation-formatting"
@@ -648,7 +706,11 @@ export function TargetPane({
       {imagePicker ? (
         <div className="image-picker">
           <div className="image-picker__heading">
-            <strong>{t("Insert into your translation")}</strong>
+            <strong>
+              {authoring
+                ? t("Insert into your chapter")
+                : t("Insert into your translation")}
+            </strong>
             <button
               type="button"
               className="btn btn--small"
@@ -709,7 +771,9 @@ export function TargetPane({
               tabIndex={-1}
               role="status"
             >
-              {t("No translation has been written for this chapter yet.")}
+              {authoring
+                ? t("Nothing has been written in this chapter yet.")
+                : t("No translation has been written for this chapter yet.")}
             </p>
           )
         ) : null}
@@ -768,7 +832,50 @@ export function TargetPane({
                 />
               </>
             ) : null}
-            <div hidden={view === "html"}>
+            {view === "markdown" ? (
+              <>
+                {markdownLost.length > 0 && !markdownUnlocked ? (
+                  <StatusNotice
+                    kind="info"
+                    action={
+                      <button
+                        type="button"
+                        className="btn btn--small"
+                        disabled={!editor.draft || editor.draft.conflict}
+                        onClick={() => setMarkdownUnlocked(true)}
+                      >
+                        <Icon name="edit" />
+                        {t("Edit in Markdown")}
+                      </button>
+                    }
+                  >
+                    {t("Markdown can’t keep some of this chapter’s formatting:")}{" "}
+                    {markdownLost.map((loss) => t(loss)).join(", ")}.{" "}
+                    {t(
+                      "Viewing changes nothing. Editing here removes that formatting; use Rich text or HTML to keep it.",
+                    )}
+                  </StatusNotice>
+                ) : null}
+                <HtmlCodeEditor
+                  key={`${content.chapterId}-markdown`}
+                  language="markdown"
+                  label={t("Chapter Markdown")}
+                  value={markdownText}
+                  disabled={
+                    (editor.draft?.conflict ?? false) ||
+                    editor.appending ||
+                    !markdownUnlocked
+                  }
+                  onChange={(value) => {
+                    setMarkdownText(value);
+                    const html = markdownToHtml(value);
+                    markdownSource.current = html;
+                    editor.setHtml(html);
+                  }}
+                />
+              </>
+            ) : null}
+            <div hidden={view !== "rich"}>
               <ChapterEditor
                 imageBase={`epubres://${projectId}/${content.resourceHref}`}
                 key={content.chapterId}

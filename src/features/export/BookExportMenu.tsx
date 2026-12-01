@@ -163,6 +163,21 @@ export function BookExportMenu({
   }
 
   const label = busy ? t("Exporting…") : t("Export");
+  // A book written in Sagar has a single version to export.
+  const items =
+    project.kind === "original"
+      ? ITEMS.filter((item) => item.variant === "translated").map((item) => ({
+          ...item,
+          label: "Export book",
+          icon: "book" as IconName,
+        }))
+      : ITEMS;
+  const itemName = (format: ExportFormat, variant: Variant) =>
+    project.kind === "original"
+      ? format === "kfx"
+        ? "Export KFX"
+        : "Export EPUB"
+      : ITEM_NAMES[format][variant];
 
   return (
     <>
@@ -243,15 +258,15 @@ export function BookExportMenu({
                 <div id={`${menuId}-${group.format}`} className="export-menu__heading">
                   {group.label}
                 </div>
-                {ITEMS.map((item) => (
+                {items.map((item) => (
                   <button
                     key={item.variant}
                     type="button"
                     role="menuitem"
                     tabIndex={-1}
                     className="export-menu__item"
-                    aria-label={t(ITEM_NAMES[group.format][item.variant])}
-                    title={t(ITEM_NAMES[group.format][item.variant])}
+                    aria-label={t(itemName(group.format, item.variant))}
+                    title={t(itemName(group.format, item.variant))}
                     onClick={() => choose(group.format, item.variant)}
                   >
                     <Icon name={item.icon} size={16} />

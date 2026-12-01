@@ -185,6 +185,12 @@ const MIGRATIONS: &[(i64, &str)] = &[
         15,
         "ALTER TABLE projects ADD COLUMN batch_delay_secs INTEGER NOT NULL DEFAULT 10;",
     ),
+    // `translation` projects come from an imported EPUB; `original` projects
+    // are books written in Sagar from an app-generated EPUB skeleton.
+    (
+        16,
+        "ALTER TABLE projects ADD COLUMN kind TEXT NOT NULL DEFAULT 'translation';",
+    ),
 ];
 
 /// Highest defined schema version. Currently asserted on by tests; production

@@ -11,6 +11,22 @@ export type ProjectSummary = {
   unsupportedBlocks: number;
   createdAt: string;
   updatedAt: string;
+  /** `translation`: imported EPUB. `original`: a book written in Sagar. */
+  kind: "translation" | "original";
+};
+
+/** Chapter list after an original-book chapter change. */
+export type ChapterChange = {
+  chapters: ChapterSummary[];
+  /** The chapter to select next, when the change implies one. */
+  chapterId: string | null;
+};
+
+export type NewBookInput = {
+  title: string;
+  author: string | null;
+  language: string;
+  firstChapterTitle: string;
 };
 
 export type ChapterSummary = {

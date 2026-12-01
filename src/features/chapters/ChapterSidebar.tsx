@@ -11,6 +11,16 @@ type ChapterSidebarProps = {
   /** Live status of the active chapter, derived from chapter saves. */
   chapterStatusOverride: string | null;
   onSelect: (chapterId: string) => void;
+  /** Chapter editing for books written in Sagar; absent for translations. */
+  manage?: ChapterManagement;
+};
+
+export type ChapterManagement = {
+  busy: boolean;
+  onAdd: () => void;
+  onRename: (chapter: ChapterSummary) => void;
+  onDelete: (chapter: ChapterSummary) => void;
+  onMove: (chapter: ChapterSummary, offset: -1 | 1) => void;
 };
 
 /**
@@ -22,6 +32,7 @@ export function ChapterSidebar({
   activeChapterId,
   chapterStatusOverride,
   onSelect,
+  manage,
 }: ChapterSidebarProps) {
   const { t } = useTranslation();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -110,6 +121,54 @@ export function ChapterSidebar({
             </span>
           )}
         </div>
+        {manage && chapter && isActive ? (
+          <div className="chapter-list__actions">
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={`${t("Move chapter up")}: ${chapter.title}`}
+              title={t("Move chapter up")}
+              disabled={manage.busy || chapter.spineIndex === 0}
+              onClick={() => manage.onMove(chapter, -1)}
+            >
+              <Icon name="chevronUp" />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={`${t("Move chapter down")}: ${chapter.title}`}
+              title={t("Move chapter down")}
+              disabled={manage.busy || chapter.spineIndex >= chapters.length - 1}
+              onClick={() => manage.onMove(chapter, 1)}
+            >
+              <Icon name="chevronDown" />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={`${t("Rename chapter")}: ${chapter.title}`}
+              title={t("Rename chapter")}
+              disabled={manage.busy}
+              onClick={() => manage.onRename(chapter)}
+            >
+              <Icon name="edit" />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={`${t("Delete chapter")}: ${chapter.title}`}
+              title={
+                chapters.length === 1
+                  ? t("A book needs at least one chapter")
+                  : t("Delete chapter")
+              }
+              disabled={manage.busy || chapters.length === 1}
+              onClick={() => manage.onDelete(chapter)}
+            >
+              <Icon name="trash" />
+            </button>
+          </div>
+        ) : null}
         {node.children.length > 0 && (
           <ol id={groupId} className="chapter-list__children" hidden={!expanded}>
             {node.children.map(renderNode)}
@@ -120,7 +179,21 @@ export function ChapterSidebar({
   }
   return (
     <nav className="chapter-nav" aria-label={t("Chapters")}>
-      <h2 className="chapter-nav__heading">{t("Chapters")}</h2>
+      <div className="chapter-nav__header">
+        <h2 className="chapter-nav__heading">{t("Chapters")}</h2>
+        {manage ? (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t("Add chapter")}
+            title={t("Add chapter after the current one")}
+            disabled={manage.busy}
+            onClick={manage.onAdd}
+          >
+            <Icon name="plus" />
+          </button>
+        ) : null}
+      </div>
       <div className="chapter-nav__filters">
         <label className="chapter-nav__search">
           <Icon name="search" size={16} />
@@ -186,7 +259,9 @@ function onListKeyDown(event: KeyboardEvent<HTMLOListElement>) {
   }
   event.preventDefault();
   const rows = Array.from(
-    event.currentTarget.querySelectorAll<HTMLButtonElement>("button"),
+    event.currentTarget.querySelectorAll<HTMLButtonElement>(
+      ".chapter-list__select, .chapter-list__toggle",
+    ),
   ).filter((row) => !row.closest("[hidden]"));
   const currentIndex =
     document.activeElement instanceof HTMLButtonElement

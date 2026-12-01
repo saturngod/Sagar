@@ -9,9 +9,11 @@ import type {
 } from "../../types/chapter";
 import type { HealthReport } from "../../types/health";
 import type {
+  ChapterChange,
   ChapterSummary,
   CoverImage,
   ImportResult,
+  NewBookInput,
   ProjectSummary,
 } from "../../types/project";
 import type { AppLanguage } from "../prefs";
@@ -109,6 +111,77 @@ export async function listChapters(projectId: string): Promise<ChapterSummary[]>
 export async function getProjectCover(projectId: string): Promise<CoverImage | null> {
   try {
     return await invoke<CoverImage | null>("get_project_cover", { projectId });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+/** Creates a new book to write in Sagar, with one empty chapter. */
+export async function createBook(input: NewBookInput): Promise<ImportResult> {
+  try {
+    return await invoke<ImportResult>("create_book", { input });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+/** Adds a chapter to an original book after `afterChapterId`, or at the end. */
+export async function addBookChapter(
+  projectId: string,
+  title: string,
+  afterChapterId: string | null,
+): Promise<ChapterChange> {
+  try {
+    return await invoke<ChapterChange>("add_book_chapter", {
+      projectId,
+      title,
+      afterChapterId,
+    });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+export async function renameBookChapter(
+  projectId: string,
+  chapterId: string,
+  title: string,
+): Promise<ChapterChange> {
+  try {
+    return await invoke<ChapterChange>("rename_book_chapter", {
+      projectId,
+      chapterId,
+      title,
+    });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+/** Permanently deletes a chapter and its saved text. */
+export async function deleteBookChapter(
+  projectId: string,
+  chapterId: string,
+): Promise<ChapterChange> {
+  try {
+    return await invoke<ChapterChange>("delete_book_chapter", { projectId, chapterId });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+/** Moves a chapter one place earlier (-1) or later (1). */
+export async function moveBookChapter(
+  projectId: string,
+  chapterId: string,
+  offset: -1 | 1,
+): Promise<ChapterChange> {
+  try {
+    return await invoke<ChapterChange>("move_book_chapter", {
+      projectId,
+      chapterId,
+      offset,
+    });
   } catch (error) {
     throw toCommandError(error);
   }

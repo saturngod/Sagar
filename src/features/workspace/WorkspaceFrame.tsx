@@ -3,7 +3,7 @@ import { Icon } from "../../components/Icon";
 import { Splitter } from "../../components/Splitter";
 import { StatusNotice } from "../../components/StatusNotice";
 import { useTranslation } from "../../lib/i18n";
-import { formatDirection } from "../../lib/languages";
+import { formatDirection, languageName } from "../../lib/languages";
 import {
   loadScrollSync,
   loadSidebarWidth,
@@ -13,15 +13,26 @@ import {
   saveSourceWidth,
 } from "../../lib/prefs";
 import {
+  addBookChapter,
+  deleteBookChapter,
   getChapter,
   getLastChapter,
   getProject,
   listChapters,
+  moveBookChapter,
+  renameBookChapter,
 } from "../../lib/tauri/commands";
+import { CommandError } from "../../lib/tauri/errors";
 import type { ChapterContent } from "../../types/chapter";
-import type { ChapterSummary, ImportWarning, ProjectSummary } from "../../types/project";
+import type {
+  ChapterChange,
+  ChapterSummary,
+  ImportWarning,
+  ProjectSummary,
+} from "../../types/project";
+import { ChapterTitleDialog, DeleteChapterDialog } from "../chapters/ChapterDialogs";
 import { ChapterPicker } from "../chapters/ChapterPicker";
-import { ChapterSidebar } from "../chapters/ChapterSidebar";
+import { type ChapterManagement, ChapterSidebar } from "../chapters/ChapterSidebar";
 import { BookExportMenu } from "../export/BookExportMenu";
 import { SourcePane } from "../reader/SourcePane";
 import { UploadAllBar } from "../sagarnet/UploadAllBar";
@@ -123,7 +134,19 @@ export function WorkspaceFrame({
   const contentRef = useRef<ChapterContent | null>(null);
   const sourceScrollRef = useRef<HTMLDivElement | null>(null);
   const targetScrollRef = useRef<HTMLDivElement | null>(null);
-  const bothPanesVisible = visiblePanes.original && visiblePanes.translation;
+  const [chapterDialog, setChapterDialog] = useState<
+    | { kind: "add" }
+    | { kind: "rename"; chapter: ChapterSummary }
+    | { kind: "delete"; chapter: ChapterSummary }
+    | null
+  >(null);
+  const [chapterBusy, setChapterBusy] = useState(false);
+  const [chapterError, setChapterError] = useState<string | null>(null);
+  const authoring =
+    projectState.status === "ready" && projectState.project.kind === "original";
+  // A book written in Sagar has no original text, so only the editor shows.
+  const panes = authoring ? { original: false, translation: true } : visiblePanes;
+  const bothPanesVisible = panes.original && panes.translation;
 
   const loadChapter = useCallback(
     (chapterId: string) => {
@@ -161,6 +184,7 @@ export function WorkspaceFrame({
           return;
         }
         setProjectState({ status: "ready", project, chapters });
+        if (project.kind === "original") setSidebarVisible(true);
         const initial =
           lastChapterId && chapters.some((chapter) => chapter.id === lastChapterId)
             ? lastChapterId
@@ -376,6 +400,53 @@ export function WorkspaceFrame({
     saveSourceWidth(value);
   }, []);
 
+  /** Applies a chapter change from the backend and opens `next` if given. */
+  const applyChapterChange = useCallback(
+    (change: ChapterChange, open: string | null) => {
+      setProjectState((state) =>
+        state.status === "ready" ? { ...state, chapters: change.chapters } : state,
+      );
+      if (open && open !== activeChapterId) {
+        setActiveChapterId(open);
+        loadChapter(open);
+      }
+    },
+    [activeChapterId, loadChapter],
+  );
+
+  const runChapterChange = useCallback(async (task: () => Promise<void>) => {
+    setChapterBusy(true);
+    setChapterError(null);
+    try {
+      await task();
+    } finally {
+      setChapterBusy(false);
+    }
+  }, []);
+
+  const chapterManagement: ChapterManagement | undefined = authoring
+    ? {
+        busy: chapterBusy || chapterSwitching,
+        onAdd: () => setChapterDialog({ kind: "add" }),
+        onRename: (chapter) => setChapterDialog({ kind: "rename", chapter }),
+        onDelete: (chapter) => setChapterDialog({ kind: "delete", chapter }),
+        onMove: (chapter, offset) => {
+          void runChapterChange(async () => {
+            try {
+              const change = await moveBookChapter(projectId, chapter.id, offset);
+              applyChapterChange(change, null);
+            } catch (error) {
+              setChapterError(
+                error instanceof CommandError
+                  ? error.message
+                  : t("The chapter could not be moved."),
+              );
+            }
+          });
+        },
+      }
+    : undefined;
+
   const chapters = projectState.status === "ready" ? projectState.chapters : [];
   const project = projectState.status === "ready" ? projectState.project : null;
   const content = contentState.status === "ready" ? contentState.content : null;
@@ -471,22 +542,24 @@ export function WorkspaceFrame({
             disabled={projectState.status !== "ready"}
           />
         ) : null}
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={
-            scrollSyncEnabled ? t("Unlink pane scrolling") : t("Link pane scrolling")
-          }
-          title={
-            scrollSyncEnabled
-              ? t("Unlink scrolling (panes scroll independently)")
-              : t("Link scrolling (panes scroll together)")
-          }
-          aria-pressed={scrollSyncEnabled}
-          onClick={toggleScrollSync}
-        >
-          <Icon name="scrollSync" />
-        </button>
+        {authoring ? null : (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={
+              scrollSyncEnabled ? t("Unlink pane scrolling") : t("Link pane scrolling")
+            }
+            title={
+              scrollSyncEnabled
+                ? t("Unlink scrolling (panes scroll independently)")
+                : t("Link scrolling (panes scroll together)")
+            }
+            aria-pressed={scrollSyncEnabled}
+            onClick={toggleScrollSync}
+          >
+            <Icon name="scrollSync" />
+          </button>
+        )}
         <button
           type="button"
           className="icon-button"
@@ -497,37 +570,43 @@ export function WorkspaceFrame({
         >
           <Icon name="settings" />
         </button>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="Upload to SagarNet"
-          title={
-            uploadingAll
-              ? "Upload to SagarNet · wait for Upload all to finish"
-              : sharingMatch?.match.exact.length
-                ? "Upload to SagarNet · this book is on SagarNet"
-                : "Upload to SagarNet"
-          }
-          disabled={!project || uploadingAll}
-          onClick={() => setSharingOpen("submit")}
-        >
-          <Icon name="cloudUpload" />
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="Download from SagarNet"
-          title={
-            uploadingAll
-              ? "Download from SagarNet · wait for Upload all to finish"
-              : "Download from SagarNet"
-          }
-          disabled={!project || uploadingAll}
-          onClick={() => setSharingOpen("browse")}
-        >
-          <Icon name="cloudDownload" />
-        </button>
-        <PaneVisibilityMenu visible={visiblePanes} onToggle={togglePaneVisibility} />
+        {authoring ? null : (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Upload to SagarNet"
+            title={
+              uploadingAll
+                ? "Upload to SagarNet · wait for Upload all to finish"
+                : sharingMatch?.match.exact.length
+                  ? "Upload to SagarNet · this book is on SagarNet"
+                  : "Upload to SagarNet"
+            }
+            disabled={!project || uploadingAll}
+            onClick={() => setSharingOpen("submit")}
+          >
+            <Icon name="cloudUpload" />
+          </button>
+        )}
+        {authoring ? null : (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Download from SagarNet"
+            title={
+              uploadingAll
+                ? "Download from SagarNet · wait for Upload all to finish"
+                : "Download from SagarNet"
+            }
+            disabled={!project || uploadingAll}
+            onClick={() => setSharingOpen("browse")}
+          >
+            <Icon name="cloudDownload" />
+          </button>
+        )}
+        {authoring ? null : (
+          <PaneVisibilityMenu visible={visiblePanes} onToggle={togglePaneVisibility} />
+        )}
       </header>
 
       {projectState.status === "loading" ? (
@@ -583,6 +662,7 @@ export function WorkspaceFrame({
                 activeChapterId={activeChapterId}
                 chapterStatusOverride={editor.chapterStatus}
                 onSelect={selectChapter}
+                manage={chapterManagement}
               />
             </div>
             <Splitter
@@ -599,7 +679,7 @@ export function WorkspaceFrame({
           <div
             ref={readingRef}
             className="workspace__reading"
-            hidden={!visiblePanes.original || readingPane === "translation"}
+            hidden={!panes.original || readingPane === "translation"}
             style={
               bothPanesVisible && !readingPane && sourceWidth > 0
                 ? { flex: `0 0 clamp(220px, ${sourceWidth}px, calc(100% - 245px))` }
@@ -628,7 +708,7 @@ export function WorkspaceFrame({
           ) : null}
           <div
             className="workspace__translation"
-            hidden={!visiblePanes.translation || readingPane === "original"}
+            hidden={!panes.translation || readingPane === "original"}
           >
             <TargetPane
               projectId={projectId}
@@ -646,6 +726,7 @@ export function WorkspaceFrame({
                 if (content) setAiChapterId(content.chapterId);
               }}
               onCloseAi={() => setAiChapterId(null)}
+              authoring={authoring}
             />
           </div>
         </div>
@@ -659,7 +740,9 @@ export function WorkspaceFrame({
             </span>
             <span>
               {editor.draft?.status === "reviewed"
-                ? t("Chapter reviewed")
+                ? authoring
+                  ? t("Chapter complete")
+                  : t("Chapter reviewed")
                 : editor.draft?.status === "skipped"
                   ? t("Original chapter retained")
                   : editor.draft?.status === "draft"
@@ -675,10 +758,16 @@ export function WorkspaceFrame({
             type="button"
             className="workspace__lang"
             onClick={() => setLangOpen(true)}
-            title={t("Show and change the translation languages")}
+            title={
+              authoring
+                ? t("Show and change the book language")
+                : t("Show and change the translation languages")
+            }
           >
             <Icon name="languages" />
-            {formatDirection(project.sourceLanguage, project.targetLanguage)}
+            {authoring
+              ? (languageName(project.targetLanguage) ?? project.targetLanguage)
+              : formatDirection(project.sourceLanguage, project.targetLanguage)}
           </button>
         ) : null}
       </footer>
@@ -721,6 +810,84 @@ export function WorkspaceFrame({
         </div>
       ) : null}
 
+      {chapterError ? (
+        <div className="workspace__reading-feedback">
+          <StatusNotice
+            kind="error"
+            action={
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={t("Dismiss")}
+                title={t("Dismiss")}
+                onClick={() => setChapterError(null)}
+              >
+                <Icon name="close" />
+              </button>
+            }
+          >
+            {chapterError}
+          </StatusNotice>
+        </div>
+      ) : null}
+      {chapterDialog?.kind === "add" ? (
+        <ChapterTitleDialog
+          mode="add"
+          initialTitle={`${t("Chapter")} ${chapters.length + 1}`}
+          onClose={() => setChapterDialog(null)}
+          onSubmit={async (title) => {
+            // Save the open chapter before switching to the new one.
+            if (!(await editor.flushAll())) {
+              throw new Error(t("Save the current chapter before adding another."));
+            }
+            await runChapterChange(async () => {
+              const change = await addBookChapter(projectId, title, activeChapterId);
+              setChapterDialog(null);
+              applyChapterChange(change, change.chapterId);
+            });
+          }}
+        />
+      ) : null}
+      {chapterDialog?.kind === "rename" ? (
+        <ChapterTitleDialog
+          mode="rename"
+          initialTitle={chapterDialog.chapter.title}
+          onClose={() => setChapterDialog(null)}
+          onSubmit={(title) =>
+            runChapterChange(async () => {
+              const change = await renameBookChapter(
+                projectId,
+                chapterDialog.chapter.id,
+                title,
+              );
+              setChapterDialog(null);
+              applyChapterChange(change, null);
+            })
+          }
+        />
+      ) : null}
+      {chapterDialog?.kind === "delete" ? (
+        <DeleteChapterDialog
+          title={chapterDialog.chapter.title}
+          onClose={() => setChapterDialog(null)}
+          onConfirm={async () => {
+            // Settle pending saves so no autosave targets the deleted chapter.
+            if (!(await editor.flushAll())) {
+              throw new Error(t("Save the current chapter before deleting."));
+            }
+            await runChapterChange(async () => {
+              const change = await deleteBookChapter(projectId, chapterDialog.chapter.id);
+              setChapterDialog(null);
+              applyChapterChange(
+                change,
+                chapterDialog.chapter.id === activeChapterId
+                  ? (change.chapterId ?? change.chapters[0]?.id ?? null)
+                  : null,
+              );
+            });
+          }}
+        />
+      ) : null}
       {langOpen && project ? (
         <LanguageDialog
           project={project}

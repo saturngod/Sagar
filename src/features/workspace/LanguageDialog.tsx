@@ -13,7 +13,7 @@ type LanguageDialogProps = {
   onSaved: (project: ProjectSummary) => void;
 };
 
-function LanguageField({
+export function LanguageField({
   id,
   label,
   value,
@@ -213,6 +213,8 @@ const TAG_PATTERN = /^[A-Za-z0-9-]+$/;
  */
 export function LanguageDialog({ project, onClose, onSaved }: LanguageDialogProps) {
   const { t } = useTranslation();
+  // A book written in Sagar has one language for both sides.
+  const authoring = project.kind === "original";
   const [source, setSource] = useState(project.sourceLanguage ?? "");
   const [target, setTarget] = useState(project.targetLanguage);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -280,7 +282,12 @@ export function LanguageDialog({ project, onClose, onSaved }: LanguageDialogProp
     setSaving(true);
     setSaveError(null);
     try {
-      await updateProjectMetadata(project.id, null, target.trim(), source.trim());
+      await updateProjectMetadata(
+        project.id,
+        null,
+        target.trim(),
+        authoring ? target.trim() : source.trim(),
+      );
       onSaved(await getProject(project.id));
       onClose();
     } catch (error) {
@@ -306,7 +313,7 @@ export function LanguageDialog({ project, onClose, onSaved }: LanguageDialogProp
       >
         <div className="panel__header">
           <h2 className="panel__heading" id="language-dialog-title">
-            {t("Translation languages")}
+            {authoring ? t("Book language") : t("Translation languages")}
           </h2>
           <button
             type="button"
@@ -328,11 +335,12 @@ export function LanguageDialog({ project, onClose, onSaved }: LanguageDialogProp
           }}
         >
           <div className="language-dialog__fields">
-            {(
-              [
-                ["source", "Original language", source],
-                ["target", "Translation language", target],
-              ] as const
+            {(authoring
+              ? ([["target", "Book language", target]] as const)
+              : ([
+                  ["source", "Original language", source],
+                  ["target", "Translation language", target],
+                ] as const)
             ).map(([key, label, value]) => (
               <LanguageField
                 key={key}
@@ -353,7 +361,7 @@ export function LanguageDialog({ project, onClose, onSaved }: LanguageDialogProp
               />
             ))}
           </div>
-          <details className="settings-help">
+          <details className="settings-help" hidden={authoring}>
             <summary>
               <Icon name="languages" />
               {t("Language details")}
@@ -368,7 +376,9 @@ export function LanguageDialog({ project, onClose, onSaved }: LanguageDialogProp
             {saveError ? <StatusNotice kind="error">{saveError}</StatusNotice> : null}
             <div className="settings-footer__actions">
               <span className="dialog__muted">
-                {t("Used for translation and export.")}
+                {authoring
+                  ? t("Used for export.")
+                  : t("Used for translation and export.")}
               </span>
               <div className="button-row">
                 <button type="button" className="btn" disabled={saving} onClick={onClose}>

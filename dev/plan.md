@@ -1,5 +1,61 @@
 # Plan.md — EPUB Translation Studio
 
+### Markdown editor view — 2026-12-01
+
+The chapter editor gains a Markdown view beside Rich text and HTML (for both
+written and translated books). Chapter HTML stays the saved format: Markdown
+is converted with Turndown (+ GFM tables/strikethrough, compact list rule)
+for display and with marked back to HTML on each edit, then saved through the
+normal autosave. `markdownLosses` lists markup Markdown cannot keep
+(underline, classes, ids, inline styles, merged cells, sections…); when any
+exist, the view is read-only and explains what an edit would remove until
+the user chooses “Edit in Markdown”, so viewing never changes the chapter.
+Markdown is syntax-highlighted with highlight.js's Markdown grammar (headings,
+list markers, emphasis, links, code, quotes); tokens change color only so the
+highlight layer stays aligned with the textarea. StatusNotice now renders an `action` for any notice kind. Dependencies pinned:
+marked 18.2.0, turndown 7.2.5, turndown-plugin-gfm 1.0.2, @types/turndown
+5.0.6.
+
+Validation: 5 new Markdown conversion/loss tests pass; `bun run check` passes;
+frontend suite unchanged apart from the existing 5 failures. A mocked browser
+run verified Markdown display of Myanmar text, editing, autosaved HTML, the
+switch back to Rich text and the loss notice. Native IME composition inside
+the Markdown textarea is unverified.
+
+### Write your own book (original books) — 2026-12-01
+
+Library → New book creates an `original` project (migration 16 adds
+`projects.kind`; imported books stay `translation`). Rust generates a minimal
+EPUB 3 skeleton (`epub/skeleton.rs`: stored `mimetype` first, container, OPF
+with `urn:uuid` identifier and `dcterms:modified`, nav, stylesheet, one empty
+XHTML resource per chapter) as the project snapshot. Chapter text is saved as
+chapter documents through the existing editor, autosave and revision checks,
+and export splices it in like a translation, so EPUB and KFX export reuse the
+existing pipeline. Chapters can be added after the current one, renamed,
+moved and deleted (with confirmation; a book keeps at least one chapter). Each
+change rewrites the skeleton atomically inside the same database transaction;
+export regenerates it so title, author and language follow Book Settings. The
+snapshot of an imported book is never rewritten (`not_original_book`).
+
+The workspace for original books shows only the editor (“Writing”), opens with
+the chapter sidebar, and hides AI translation, keep-original, scroll sync,
+pane visibility and SagarNet. The export menu offers EPUB/KFX “Export book”;
+the review dialog talks about complete/empty chapters and defaults to leaving
+empty chapters out. No milestone checkboxes advanced.
+
+Validation: 6 new integration tests (`tests/authoring.rs`: create, validation,
+add/rename/move/delete, imported-book guard, EPUB + KFX export with Myanmar
+text re-opened, completed-export gate), 2 skeleton unit tests, and a sidebar
+management frontend test pass; full Rust suite passes; `bun run check` passes.
+The frontend suite has the same 5 pre-existing failures as before this change;
+clippy `-D warnings` reports only pre-existing findings. A browser fixture with
+a mocked IPC layer verified the New book dialog (validation, Myanmar title),
+workspace layout, add/move/delete chapter flows, export dialog wording and
+light/dark appearance at 800×600. Native Tauri dialogs, real file export from
+the UI and Windows/Linux behaviour remain unverified; new strings are English
+only (no catalog translations yet). Next unfinished task: translate the new
+UI strings and smoke-test New book → export EPUB/KFX in a native build.
+
 ### SagarNet submission and discovery — 2026-11-09
 
 The workspace exposes Submit translations and Get translations for the open

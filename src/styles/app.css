@@ -5106,3 +5106,71 @@ button {
   -webkit-mask: var(--sagarnet-logo) center / contain no-repeat;
   mask: var(--sagarnet-logo) center / contain no-repeat;
 }
+
+/* Chapter management for books written in Sagar. */
+.chapter-nav__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-right: 12px;
+}
+.chapter-list__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 2px var(--space-2) var(--space-2);
+}
+.project-row__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: var(--border-subtle);
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+.new-book-form .form-field input {
+  width: 100%;
+  min-width: 0;
+}
+/* Markdown is prose: write it in the book font, like the rich editor. */
+.html-code-editor--markdown .html-editor,
+.html-code-editor--markdown .html-code-editor__highlight {
+  font-family: var(--font-translation, var(--font-book));
+  font-size: var(--text-book, 18px);
+  line-height: var(--leading-book);
+}
+.notice + .html-code-editor {
+  margin-top: var(--space-3);
+}
+/* Markdown tokens change color only: weight or style would shift glyphs
+   out of line with the transparent textarea on top. */
+.markdown-syntax .hljs-section,
+.markdown-syntax .hljs-bullet {
+  color: var(--color-accent);
+}
+.markdown-syntax .hljs-strong,
+.markdown-syntax .hljs-emphasis {
+  color: var(--color-warning);
+}
+.markdown-syntax .hljs-string,
+.markdown-syntax .hljs-link {
+  color: var(--color-info);
+}
+.markdown-syntax .hljs-code {
+  color: var(--color-success);
+}
+.markdown-syntax .hljs-quote,
+.markdown-syntax .hljs-comment,
+.markdown-syntax .hljs-meta {
+  color: var(--color-text-muted);
+}
+.markdown-syntax .hljs-tag,
+.markdown-syntax .hljs-name {
+  color: var(--color-accent);
+}
+.markdown-syntax .hljs-attr {
+  color: var(--color-warning);
+}

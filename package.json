@@ -30,14 +30,18 @@
     "@tiptap/react": "^3.31.4",
     "@tiptap/starter-kit": "^3.31.4",
     "highlight.js": "^11.12.0",
+    "marked": "18.2.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "turndown": "7.2.5",
+    "turndown-plugin-gfm": "1.0.2"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.15",
     "@tauri-apps/cli": "^2",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
+    "@types/turndown": "5.0.6",
     "@vitejs/plugin-react": "^6.0.2",
     "happy-dom": "^21.0.1",
     "sharp": "^0.35.5",

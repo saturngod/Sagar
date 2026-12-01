@@ -4,6 +4,7 @@
 pub mod ai_providers;
 pub mod ai_selection;
 pub mod ai_translate;
+pub mod authoring;
 pub mod documents;
 pub mod migrations;
 pub mod projects;

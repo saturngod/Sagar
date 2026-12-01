@@ -15,6 +15,7 @@ const project: ProjectSummary = {
   unsupportedBlocks: 0,
   createdAt: "",
   updatedAt: "",
+  kind: "translation",
 };
 const saves: Record<string, unknown>[] = [];
 let fail = true;

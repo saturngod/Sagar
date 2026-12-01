@@ -19,6 +19,7 @@ const project: ProjectSummary = {
   unsupportedBlocks: 0,
   createdAt: "",
   updatedAt: "",
+  kind: "translation",
 };
 const original: BookSettings = {
   title: project.title,

@@ -35,13 +35,15 @@ export function ExportDialog({
   onOutcome,
 }: ExportDialogProps) {
   const { t } = useTranslation();
+  // Books written in Sagar have no original text to fall back on.
+  const authoring = project.kind === "original";
   const [review, setReview] = useState<ExportReview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [title, setTitle] = useState(project.title);
   const [language, setLanguage] = useState(project.targetLanguage);
   const [languageError, setLanguageError] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [includeOriginal, setIncludeOriginal] = useState(true);
+  const [includeOriginal, setIncludeOriginal] = useState(!authoring);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -145,7 +147,9 @@ export function ExportDialog({
     }
     if (nothingToExport) {
       setExportError(
-        "No chapters are translated yet. Choose “Keep the original text” or translate a chapter first.",
+        authoring
+          ? t("Nothing is written yet. Write a chapter first.")
+          : "No chapters are translated yet. Choose “Keep the original text” or translate a chapter first.",
       );
       return;
     }
@@ -181,9 +185,12 @@ export function ExportDialog({
   }
 
   function chapterStatus(chapter: ExportReview["chapters"][number]) {
-    if (chapter.reviewed) return { label: t("Translated"), tone: "reviewed" };
+    if (chapter.reviewed)
+      return { label: authoring ? t("Complete") : t("Translated"), tone: "reviewed" };
     if (chapter.draft) return { label: t("Draft"), tone: "draft" };
     const omitted = mode === "draft" && !includeOriginal;
+    if (authoring)
+      return { label: omitted ? t("Left out") : t("Empty chapter"), tone: "pending" };
     if (chapter.skipped)
       return { label: omitted ? t("Left out") : t("Original text"), tone: "original" };
     return {
@@ -195,10 +202,26 @@ export function ExportDialog({
   const incompleteParts = review
     ? [
         review.pendingTotal > 0
-          ? `${review.pendingTotal} ${t(review.pendingTotal === 1 ? "chapter isn’t translated" : "chapters aren’t translated")}`
+          ? `${review.pendingTotal} ${t(
+              authoring
+                ? review.pendingTotal === 1
+                  ? "chapter is empty"
+                  : "chapters are empty"
+                : review.pendingTotal === 1
+                  ? "chapter isn’t translated"
+                  : "chapters aren’t translated",
+            )}`
           : null,
         review.draftTotal > 0
-          ? `${review.draftTotal} ${t(review.draftTotal === 1 ? "draft isn’t reviewed" : "drafts aren’t reviewed")}`
+          ? `${review.draftTotal} ${t(
+              authoring
+                ? review.draftTotal === 1
+                  ? "chapter isn’t marked complete"
+                  : "chapters aren’t marked complete"
+                : review.draftTotal === 1
+                  ? "draft isn’t reviewed"
+                  : "drafts aren’t reviewed",
+            )}`
           : null,
       ].filter((part): part is string => part !== null)
     : [];
@@ -215,7 +238,13 @@ export function ExportDialog({
       >
         <div className="panel__header export-dialog__header">
           <h2 className="panel__heading" id="export-dialog-title">
-            {format === "kfx" ? t("Export translated KFX") : t("Export translated EPUB")}
+            {authoring
+              ? format === "kfx"
+                ? t("Export KFX")
+                : t("Export EPUB")
+              : format === "kfx"
+                ? t("Export translated KFX")
+                : t("Export translated EPUB")}
           </h2>
           <button
             type="button"
@@ -239,7 +268,9 @@ export function ExportDialog({
         {!loadError && !review ? (
           <div className="export-dialog__body">
             <StatusNotice kind="loading">
-              {t("Reviewing saved translations…")}
+              {authoring
+                ? t("Reviewing saved chapters…")
+                : t("Reviewing saved translations…")}
             </StatusNotice>
           </div>
         ) : null}
@@ -266,11 +297,13 @@ export function ExportDialog({
                 </div>
                 <ul className="export-progress__legend">
                   <li className="export-progress__item export-progress__item--reviewed">
-                    {review.reviewedTotal} {t("translated")}
+                    {review.reviewedTotal} {authoring ? t("complete") : t("translated")}
                   </li>
-                  <li className="export-progress__item export-progress__item--original">
-                    {review.skippedTotal} {t("kept original")}
-                  </li>
+                  {!authoring ? (
+                    <li className="export-progress__item export-progress__item--original">
+                      {review.skippedTotal} {t("kept original")}
+                    </li>
+                  ) : null}
                   {review.draftTotal > 0 ? (
                     <li className="export-progress__item export-progress__item--draft">
                       {review.draftTotal} {t("draft")}
@@ -278,7 +311,7 @@ export function ExportDialog({
                   ) : null}
                   {review.pendingTotal > 0 ? (
                     <li className="export-progress__item export-progress__item--pending">
-                      {review.pendingTotal} {t("not translated")}
+                      {review.pendingTotal} {authoring ? t("empty") : t("not translated")}
                     </li>
                   ) : null}
                   {review.unsupportedTotal > 0 ? (
@@ -330,7 +363,10 @@ export function ExportDialog({
               {!review.complete && untranslatedChapters > 0 ? (
                 <fieldset className="export-choice">
                   <legend>
-                    {t("Chapters without a translation")} ({untranslatedChapters})
+                    {authoring
+                      ? t("Empty chapters")
+                      : t("Chapters without a translation")}{" "}
+                    ({untranslatedChapters})
                   </legend>
                   <label className="export-choice__option">
                     <input
@@ -340,9 +376,17 @@ export function ExportDialog({
                       onChange={() => setIncludeOriginal(true)}
                     />
                     <span>
-                      <strong>{t("Keep the original text")}</strong>
+                      <strong>
+                        {authoring
+                          ? t("Keep them as blank pages")
+                          : t("Keep the original text")}
+                      </strong>
                       <small>
-                        {t("The book stays complete; these chapters stay untranslated.")}
+                        {authoring
+                          ? t("Their titles stay in the table of contents.")
+                          : t(
+                              "The book stays complete; these chapters stay untranslated.",
+                            )}
                       </small>
                     </span>
                   </label>
@@ -355,7 +399,11 @@ export function ExportDialog({
                     />
                     <span>
                       <strong>{t("Leave them out")}</strong>
-                      <small>{t("Only translated chapters are included.")}</small>
+                      <small>
+                        {authoring
+                          ? t("Only chapters with writing are included.")
+                          : t("Only translated chapters are included.")}
+                      </small>
                     </span>
                   </label>
                 </fieldset>
@@ -419,11 +467,15 @@ export function ExportDialog({
               ) : null}
               <div className="export-dialog__actions">
                 <p className="dialog__muted">
-                  {format === "kfx"
-                    ? t(
-                        "Your original book is not changed. KFX keeps JPEG, PNG and GIF images only.",
-                      )
-                    : t("Your original book is not changed.")}
+                  {authoring
+                    ? format === "kfx"
+                      ? t("KFX keeps JPEG, PNG and GIF images only.")
+                      : t("Saved as a new EPUB file.")
+                    : format === "kfx"
+                      ? t(
+                          "Your original book is not changed. KFX keeps JPEG, PNG and GIF images only.",
+                        )
+                      : t("Your original book is not changed.")}
                 </p>
                 <button
                   type="button"
@@ -440,7 +492,11 @@ export function ExportDialog({
                   disabled={exporting || nothingToExport}
                   title={
                     nothingToExport
-                      ? t("Choose “Keep the original text” or translate a chapter first")
+                      ? authoring
+                        ? t("Nothing is written yet. Write a chapter first.")
+                        : t(
+                            "Choose “Keep the original text” or translate a chapter first",
+                          )
                       : undefined
                   }
                   onClick={() => void runExport()}
