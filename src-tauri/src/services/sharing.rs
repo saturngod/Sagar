@@ -21,6 +21,10 @@ use crate::error::AppError;
 use crate::security::ArchiveLimits;
 use crate::services::{projects, workspace};
 
+mod original;
+
+pub use original::{OriginalOperation, RemoteChapter};
+
 const SCOPES: &str = "sharing:read sharing:write";
 const CALLBACK_PATH: &str = "/oauth/callback";
 /// Fixed loopback port. Register this exact callback in SagarNet.
@@ -241,6 +245,9 @@ pub enum Operation {
         /// means the copy changed on SagarNet, so it is not overwritten.
         last_server_revision: Option<u64>,
     },
+    /// Original books written in Sagar (see `original`).
+    #[serde(untagged)]
+    Original(OriginalOperation),
 }
 
 #[derive(Deserialize, Serialize)]
@@ -1411,6 +1418,31 @@ pub async fn request(
             "Sign in to SagarNet again.",
         ));
     }
+    if let Operation::Original(operation) = &operation {
+        let Some(mut current) = token else {
+            return Err(AppError::new(
+                "sharing_unauthorized",
+                "Sign in to SagarNet before publishing a book.",
+            ));
+        };
+        // An expired session is renewed once, then the operation is repeated.
+        for attempt in 0..2 {
+            match original::run(&client, &origin, &current, data_dir.clone(), operation).await {
+                Err(error) if error.code == "sharing_unauthorized" && attempt == 0 => {
+                    *session = None;
+                    match access(&mut session, &client, &settings, &origin).await? {
+                        Some(renewed) => current = renewed,
+                        None => return Err(error),
+                    }
+                }
+                result => return result,
+            }
+        }
+        return Err(AppError::new(
+            "sharing_unauthorized",
+            "Sign in to SagarNet again.",
+        ));
+    }
     let checking_account = matches!(operation, Operation::Account);
     let creating = match &operation {
         Operation::Create { project, .. } => Some((project.clone(), data_dir.clone())),
@@ -1537,7 +1569,8 @@ pub async fn request(
         | Operation::Cover { .. }
         | Operation::AllChapters { .. }
         | Operation::SyncToc { .. }
-        | Operation::UploadChapter { .. } => {
+        | Operation::UploadChapter { .. }
+        | Operation::Original(_) => {
             return Err(failure("The preview could not be opened."));
         }
         Operation::Save {

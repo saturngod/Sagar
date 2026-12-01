@@ -40,6 +40,7 @@ import { ChapterPicker } from "../chapters/ChapterPicker";
 import { type ChapterManagement, ChapterSidebar } from "../chapters/ChapterSidebar";
 import { BookExportMenu } from "../export/BookExportMenu";
 import { SourcePane } from "../reader/SourcePane";
+import { PublishOriginalDialog } from "../sagarnet/PublishOriginalDialog";
 import { UploadAllBar } from "../sagarnet/UploadAllBar";
 import { isUploadActive, useUploadAll } from "../sagarnet/uploadAll";
 import { AiBackgroundBar } from "../translator/AiBackgroundBar";
@@ -114,6 +115,7 @@ export function WorkspaceFrame({
   const [langOpen, setLangOpen] = useState(false);
   const [bookSettingsOpen, setBookSettingsOpen] = useState(false);
   const [sharingOpen, setSharingOpen] = useState<SharingMode | null>(null);
+  const [publishOpen, setPublishOpen] = useState(false);
   // SagarNet handles one request at a time, so sharing waits for Upload all.
   const uploadingAll = isUploadActive(useUploadAll().upload);
   const [sharingMatch, setSharingMatch] = useState<Discovery | null>(null);
@@ -613,7 +615,19 @@ export function WorkspaceFrame({
         >
           <Icon name="settings" />
         </button>
-        {authoring ? null : (
+        {authoring ? (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t("Publish to SagarNet")}
+            title={t("Publish to SagarNet")}
+            aria-haspopup="dialog"
+            disabled={!project}
+            onClick={() => setPublishOpen(true)}
+          >
+            <Icon name="cloudUpload" />
+          </button>
+        ) : (
           <button
             type="button"
             className="icon-button"
@@ -1003,6 +1017,14 @@ export function WorkspaceFrame({
               current.status === "ready" ? { ...current, project: updated } : current,
             )
           }
+        />
+      ) : null}
+      {publishOpen && project && authoring ? (
+        <PublishOriginalDialog
+          project={project}
+          chapters={chapters}
+          onFlush={editor.flushAll}
+          onClose={() => setPublishOpen(false)}
         />
       ) : null}
       {sharingOpen && project ? (

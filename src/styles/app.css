@@ -5609,3 +5609,105 @@ button {
   color: var(--color-text-muted);
   font-size: 11px;
 }
+
+/* Publish an original book to SagarNet */
+.publish-original {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  min-width: 0;
+}
+
+.publish-original__account,
+.publish-original__chapters-header,
+.publish-original__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.publish-original__chapters-header h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.publish-original__visibility {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.publish-original__visibility legend {
+  padding: 0 var(--space-1);
+  font-weight: 600;
+}
+
+.publish-original__visibility label,
+.publish-original__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.publish-original__chapters {
+  max-height: min(320px, 40vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.publish-original__chapters li + li {
+  border-top: var(--border-subtle);
+}
+
+.publish-original__chapters label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+}
+
+.publish-original__chapters label:hover {
+  background: var(--color-surface-hover);
+}
+
+.publish-original__number {
+  min-width: 2ch;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.publish-original__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.publish-original__status {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: 0.85em;
+}
+
+.publish-original__confirm {
+  padding: var(--space-3);
+  border: var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.publish-original__failures {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+}
