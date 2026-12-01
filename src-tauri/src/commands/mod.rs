@@ -166,6 +166,36 @@ pub async fn move_book_chapter(
 }
 
 #[tauri::command]
+pub async fn list_book_resources(
+    app: AppHandle,
+    project_id: String,
+) -> Result<Vec<services::resources::BookResource>, AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || services::resources::list_resources(&data_dir, &project_id)).await
+}
+
+#[tauri::command]
+pub async fn add_book_resources(
+    app: AppHandle,
+    project_id: String,
+    paths: Vec<String>,
+) -> Result<Vec<services::resources::BookResource>, AppError> {
+    let data_dir = app_data_dir(&app)?;
+    let paths: Vec<std::path::PathBuf> = paths.into_iter().map(Into::into).collect();
+    run_blocking(move || services::resources::add_resources(&data_dir, &project_id, &paths)).await
+}
+
+#[tauri::command]
+pub async fn delete_book_resource(
+    app: AppHandle,
+    project_id: String,
+    href: String,
+) -> Result<(), AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || services::resources::delete_resource(&data_dir, &project_id, &href)).await
+}
+
+#[tauri::command]
 pub async fn list_projects(app: AppHandle) -> Result<Vec<ProjectSummary>, AppError> {
     let data_dir = app_data_dir(&app)?;
     run_blocking(move || services::projects::list_projects(&data_dir)).await
@@ -541,6 +571,49 @@ pub async fn start_ai_html_fix(
         )
     })
     .await
+}
+
+/// Writing-assistant chat about the open chapter. Each message is an explicit
+/// run with the user's chosen AI tool; the saved draft is never modified —
+/// the frontend applies a revised chapter only on request.
+#[tauri::command]
+pub async fn start_ai_chat(
+    app: AppHandle,
+    input: services::ai_chat::StartChatInput,
+) -> Result<services::ai_chat::ChatStart, AppError> {
+    let data_dir = app_data_dir(&app)?;
+    let emitter = app.clone();
+    run_blocking(move || {
+        services::ai_chat::start_ai_chat(&data_dir, input, move |event| {
+            let _ = emitter.emit("ai-chat-event", event);
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_chat_messages(
+    app: AppHandle,
+    chapter_id: String,
+) -> Result<Vec<services::ai_chat::ChatMessageView>, AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || services::ai_chat::list_messages(&data_dir, &chapter_id)).await
+}
+
+#[tauri::command]
+pub async fn clear_chat_messages(app: AppHandle, chapter_id: String) -> Result<(), AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || services::ai_chat::clear_messages(&data_dir, &chapter_id)).await
+}
+
+#[tauri::command]
+pub async fn set_chat_message_applied(
+    app: AppHandle,
+    message_id: String,
+    applied: Option<services::ai_chat::AppliedView>,
+) -> Result<(), AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || services::ai_chat::set_applied(&data_dir, &message_id, applied)).await
 }
 
 #[tauri::command]

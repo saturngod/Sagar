@@ -123,3 +123,14 @@ export type SkillInstall = {
   detected: boolean;
   status: SkillInstallStatus;
 };
+
+/** An image a chapter can use: from the EPUB (`book`) or added by the user. */
+export type BookResource = {
+  /** ZIP-root path; stable identity. */
+  href: string;
+  name: string;
+  mediaType: string;
+  /** Byte size for added images; null for book images. */
+  size: number | null;
+  origin: "book" | "added";
+};

@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Splitter } from "../../components/Splitter";
 import { StatusNotice } from "../../components/StatusNotice";
 import { useTranslation } from "../../lib/i18n";
 import { formatDirection, languageName } from "../../lib/languages";
 import {
+  loadRightSidebarTab,
+  loadRightSidebarWidth,
   loadScrollSync,
   loadSidebarWidth,
   loadSourceWidth,
+  type RightSidebarTab,
+  saveRightSidebarTab,
+  saveRightSidebarWidth,
   saveScrollSync,
   saveSidebarWidth,
   saveSourceWidth,
@@ -41,12 +46,14 @@ import { AiBackgroundBar } from "../translator/AiBackgroundBar";
 import { useAiBatch } from "../translator/aiBatch";
 import { BatchTranslationBar } from "../translator/BatchTranslationBar";
 import { plainFragment } from "../translator/richText";
-import { TargetPane } from "../translator/TargetPane";
+import { type InsertImage, TargetPane } from "../translator/TargetPane";
 import { useChapterEditor } from "../translator/useChapterEditor";
 import { BookSettingsDialog } from "./BookSettingsDialog";
+import type { ChatBridge } from "./ChatPanel";
 import { LanguageDialog } from "./LanguageDialog";
 import { PaneVisibilityMenu } from "./PaneVisibilityMenu";
 import { ReadingControls } from "./ReadingControls";
+import { RightSidebar } from "./RightSidebar";
 import {
   type Discovery,
   matchOpenedProject,
@@ -222,6 +229,28 @@ export function WorkspaceFrame({
   editorRef.current = editor;
   const activeChapterRef = useRef(activeChapterId);
   activeChapterRef.current = activeChapterId;
+  // Chat reads the live draft and applies a revised chapter through the same
+  // autosave path as typing; the mounted editor refreshes from the draft.
+  const chatBridge = useMemo<ChatBridge>(
+    () => ({
+      getDraft: (chapterId) => {
+        const draft = editorRef.current.draft;
+        if (!draft || draft.chapterId !== chapterId || draft.conflict) return null;
+        return draft.html;
+      },
+      applyDraft: (chapterId, html) => {
+        const current = editorRef.current;
+        const draft = current.draft;
+        if (!draft || draft.chapterId !== chapterId)
+          return "Open this chapter to apply the change.";
+        if (draft.conflict || current.appending)
+          return "This chapter can’t be edited right now.";
+        current.setHtml(html);
+        return null;
+      },
+    }),
+    [],
+  );
   useEffect(() => {
     if (!batchSaved) return;
     let current = true;
@@ -393,6 +422,20 @@ export function WorkspaceFrame({
   const persistSidebar = useCallback((value: number) => {
     setSidebarWidth(value);
     saveSidebarWidth(value);
+  }, []);
+
+  const [rightOpen, setRightOpen] = useState(false);
+  const [rightTab, setRightTab] = useState<RightSidebarTab>(loadRightSidebarTab);
+  const [rightWidth, setRightWidth] = useState(loadRightSidebarWidth);
+  const insertImageRef = useRef<InsertImage | null>(null);
+  const rightToggleRef = useRef<HTMLButtonElement>(null);
+  const persistRightWidth = useCallback((value: number) => {
+    setRightWidth(value);
+    saveRightSidebarWidth(value);
+  }, []);
+  const changeRightTab = useCallback((tab: RightSidebarTab) => {
+    setRightTab(tab);
+    saveRightSidebarTab(tab);
   }, []);
 
   const persistSource = useCallback((value: number) => {
@@ -604,6 +647,19 @@ export function WorkspaceFrame({
             <Icon name="cloudDownload" />
           </button>
         )}
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={t("Resources and chat")}
+          title={t("Resources and chat")}
+          aria-expanded={rightOpen}
+          aria-controls="workspace-right-sidebar"
+          ref={rightToggleRef}
+          disabled={!project}
+          onClick={() => setRightOpen((open) => !open)}
+        >
+          <Icon name="panelRight" />
+        </button>
         {authoring ? null : (
           <PaneVisibilityMenu visible={visiblePanes} onToggle={togglePaneVisibility} />
         )}
@@ -727,9 +783,46 @@ export function WorkspaceFrame({
               }}
               onCloseAi={() => setAiChapterId(null)}
               authoring={authoring}
+              insertImageRef={insertImageRef}
             />
           </div>
         </div>
+        {rightOpen && !readingPane ? (
+          <>
+            <Splitter
+              label="Resize sidebar"
+              orientation="vertical"
+              value={rightWidth}
+              min={240}
+              max={480}
+              invert
+              onChange={persistRightWidth}
+            />
+            <div
+              id="workspace-right-sidebar"
+              className="workspace__right"
+              style={{ width: rightWidth }}
+            >
+              <RightSidebar
+                projectId={projectId}
+                chapterId={content?.chapterId ?? null}
+                chapterHref={content?.resourceHref ?? null}
+                chatBridge={chatBridge}
+                tab={rightTab}
+                onTabChange={changeRightTab}
+                onClose={() => {
+                  setRightOpen(false);
+                  rightToggleRef.current?.focus();
+                }}
+                onInsertImage={(src, alt) =>
+                  insertImageRef.current
+                    ? insertImageRef.current(src, alt)
+                    : t("Open a chapter to insert images.")
+                }
+              />
+            </div>
+          </>
+        ) : null}
       </div>
 
       <footer className="workspace__status">

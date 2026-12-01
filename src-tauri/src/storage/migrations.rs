@@ -191,6 +191,36 @@ const MIGRATIONS: &[(i64, &str)] = &[
         16,
         "ALTER TABLE projects ADD COLUMN kind TEXT NOT NULL DEFAULT 'translation';",
     ),
+    // Images the user adds to a book (Resources sidebar). Stored outside the
+    // immutable snapshot under the ZIP path they get in exported EPUBs.
+    (
+        17,
+        "CREATE TABLE book_resources (
+            project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            href        TEXT NOT NULL,
+            media_type  TEXT NOT NULL,
+            data        BLOB NOT NULL,
+            created_at  TEXT NOT NULL,
+            PRIMARY KEY (project_id, href)
+        );",
+    ),
+    // Chat sidebar conversations, one per chapter, in send order.
+    (
+        18,
+        "CREATE TABLE chat_messages (
+            seq             INTEGER PRIMARY KEY AUTOINCREMENT,
+            id              TEXT NOT NULL UNIQUE,
+            chapter_id      TEXT NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,
+            role            TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+            text            TEXT NOT NULL,
+            proposal_html   TEXT,
+            proposal_error  TEXT,
+            applied_previous_html TEXT,
+            applied_html    TEXT,
+            created_at      TEXT NOT NULL
+        );
+        CREATE INDEX chat_messages_chapter ON chat_messages(chapter_id, seq);",
+    ),
 ];
 
 /// Highest defined schema version. Currently asserted on by tests; production

@@ -1,5 +1,66 @@
 # Plan.md — EPUB Translation Studio
 
+### Chat: writing assistant in the right sidebar — 2026-12-01
+
+The Chat tab talks to the AI provider and model chosen in Settings → Translation
+Model about the open chapter (fix grammar, rewrite in a style, summarize, list
+characters, or any free-form request). Suggestions start a conversation in one
+click; Enter sends, Shift+Enter adds a line, IME composition never sends.
+`start_ai_chat` (services/ai_chat.rs) sends the draft HTML (inline images
+replaced by placeholders), the original chapter when the book has one and it
+fits the size budget, Book Settings instructions, and the last 16 turns.
+Book text travels only in the request input, never the instructions. When the
+user asks for a change, the model returns the full chapter between
+`<sagar-chapter>` markers; it is validated with the same accept path as AI
+translation. The draft changes only when the user presses Apply to chapter
+(normal autosave path, so the mounted Rich editor refreshes); Undo restores
+the previous draft only while the text still matches what was applied. Stop
+cancels through the shared job registry. Conversations are saved per chapter
+(migration 18, `chat_messages`, deleted with the chapter, newest 200 kept):
+the user's message once the run passes preflight, the reply when it finishes,
+and apply/undo state. Failed or stopped runs are shown but not saved. A
+chapter's conversation loads when its Chat is first shown; replies keep
+arriving while the sidebar is closed. Clearing asks for confirmation and
+deletes the saved conversation (chapter text is unchanged).
+
+Validation: Rust unit tests cover reply splitting, prompt separation and
+history limits, input checks, and the chat repository (per-chapter order,
+apply/undo, clear, trimming, cascade on chapter delete). A frontend test covers sending with the
+draft, early events, streaming, apply/undo, history on the next message,
+Enter/Shift+Enter/IME, Stop, loading a saved conversation, recording
+apply/undo, and confirmed clearing. A mocked browser render checked the empty
+state, reply, preview and apply in light and dark themes at sidebar width.
+The clear-confirmation strip was not checked visually. Not verified: a real
+provider run and restart in the native app, Windows/Linux. Next: a native
+smoke test with each provider (send, apply, restart, history restored).
+
+### Right sidebar: Resources and Chat — 2026-12-01
+
+The workspace toolbar toggles a resizable right sidebar (width and tab are
+remembered) with two tabs. Resources lists the book's images: those in the
+EPUB manifest (“In book”, read-only) and images the user adds (“Added”).
+Add images takes PNG, JPEG, GIF, WebP, AVIF or BMP files up to 8 MB (checked
+by content, all-or-nothing per selection). Migration 17 adds
+`book_resources`; added images are stored under the ZIP path they get in the
+exported book (`OEBPS/images/` for written books, `<package dir>/sagar-resources/`
+for translations), served to the editor through `epubres://`, and added to the
+manifest at export. The source snapshot is not modified. Insert puts the
+image at the cursor as a relative `<img>` in Rich text, or as code at the
+text cursor in HTML/Markdown view. Removing an added image is blocked while
+a chapter still uses it. Chat is described in its own section above.
+
+Validation: Rust integration test covers add/dedupe/reject, listing,
+in-use delete guard, EPUB export with the manifest item and KFX conversion;
+unit tests cover file naming. Frontend tests cover the sidebar (list, add,
+insert path, read-only book images, in-use error, tab switching) and the
+editor inserting through real Tiptap and the HTML cursor. The component test
+caught a reload loop (the list callback depended on `t`), now fixed. A
+mocked browser run showed the layout at 800×600 with both sidebars, but the
+pane was hidden before inserts could be checked visually; native file
+picker, real image rendering via `epubres://` and Windows/Linux remain
+unverified. Next unfinished task: native smoke test of add → insert →
+export, then the Chat tab.
+
 ### Markdown editor view — 2026-12-01
 
 The chapter editor gains a Markdown view beside Rich text and HTML (for both

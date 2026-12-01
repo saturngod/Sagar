@@ -1,6 +1,14 @@
 import { DOMSerializer, DOMParser as ProseMirrorParser } from "@tiptap/pm/model";
 import type { Editor as TiptapEditor } from "@tiptap/react";
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type MutableRefObject,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { HtmlCodeEditor } from "../../components/HtmlCode";
 import { Icon } from "../../components/Icon";
 import { StatusNotice } from "../../components/StatusNotice";
@@ -52,6 +60,13 @@ function validateChapterHtmlTimed(html: string): Promise<string> {
   });
 }
 
+/** Inserts an image at the cursor; returns an error message or null. */
+export type InsertImage = (src: string, alt: string) => string | null;
+
+function escapeAttribute(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+
 export function TargetPane({
   projectId,
   content,
@@ -67,6 +82,7 @@ export function TargetPane({
   onOpenAi,
   onCloseAi,
   authoring = false,
+  insertImageRef,
 }: {
   projectId: string;
   content: ChapterContent | null;
@@ -82,6 +98,8 @@ export function TargetPane({
   onOpenAi: () => void;
   /** Writing an original book: no source text, AI translation or keep-original. */
   authoring?: boolean;
+  /** Filled with an inserter for images chosen in the Resources sidebar. */
+  insertImageRef?: MutableRefObject<InsertImage | null>;
   onCloseAi: () => void;
 }) {
   const { t } = useTranslation();
@@ -261,6 +279,51 @@ export function TargetPane({
     markInserted(job.jobId);
   }, [chapterId, editor.draft, editor.setHtml, jobs, markInserted]);
 
+  // Resources sidebar inserts: rich text at the selection; HTML and
+  // Markdown as code at the text cursor, through the same save path as typing.
+  useEffect(() => {
+    if (!insertImageRef) return;
+    insertImageRef.current = (src, alt) => {
+      const draft = editor.draft;
+      if (!draft || draft.conflict || editor.appending)
+        return t("This chapter can't be edited right now.");
+      if (viewRef.current === "rich") {
+        if (!activeEditor || activeEditor.isDestroyed || !activeEditor.isEditable)
+          return t("The editor is still loading. Try again in a moment.");
+        activeEditor.chain().focus().setImage({ src, alt }).run();
+        return null;
+      }
+      const markdown = viewRef.current === "markdown";
+      if (markdown && !markdownUnlocked)
+        return t("Choose “Edit in Markdown” first, or switch to Rich text.");
+      const area = search.paneRef.current?.querySelector<HTMLTextAreaElement>(
+        ".html-code-editor textarea",
+      );
+      const value = area?.value ?? "";
+      const start = area?.selectionStart ?? value.length;
+      const end = area?.selectionEnd ?? value.length;
+      const snippet = markdown
+        ? `![${alt.replace(/[[\]]/g, "")}](${src})`
+        : `<img src="${escapeAttribute(src)}" alt="${escapeAttribute(alt)}"/>`;
+      const next = value.slice(0, start) + snippet + value.slice(end);
+      if (markdown) {
+        setMarkdownText(next);
+        const html = markdownToHtml(next);
+        markdownSource.current = html;
+        editor.setHtml(html);
+      } else {
+        editor.setHtml(next);
+      }
+      requestAnimationFrame(() => {
+        area?.focus();
+        area?.setSelectionRange(start + snippet.length, start + snippet.length);
+      });
+      return null;
+    };
+    return () => {
+      insertImageRef.current = null;
+    };
+  }, [activeEditor, editor, insertImageRef, markdownUnlocked, search.paneRef, t]);
   const insertImage = (src: string, alt: string) => {
     if (canEdit) activeEditor.chain().focus().setImage({ src, alt }).run();
     setImagePicker(false);

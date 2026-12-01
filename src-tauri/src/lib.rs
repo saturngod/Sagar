@@ -48,6 +48,10 @@ fn serve_epub_resource(
     };
     let result = (|| -> Result<(String, Vec<u8>), AppError> {
         let conn = services::workspace::open_db(&data_dir)?;
+        // Images added in the Resources sidebar live outside the snapshot.
+        if let Some((media_type, bytes)) = storage::resources::get(&conn, project_id, resource)? {
+            return Ok((media_type, bytes));
+        }
         let relative: String = conn.query_row(
             "SELECT source_snapshot_path FROM projects WHERE id = ?1",
             rusqlite::params![project_id],
@@ -157,6 +161,9 @@ pub fn run() {
             commands::rename_book_chapter,
             commands::delete_book_chapter,
             commands::move_book_chapter,
+            commands::list_book_resources,
+            commands::add_book_resources,
+            commands::delete_book_resource,
             commands::list_projects,
             commands::get_project,
             commands::list_chapters,
@@ -199,6 +206,10 @@ pub fn run() {
             commands::set_translation_selection,
             commands::start_ai_translation,
             commands::start_ai_html_fix,
+            commands::start_ai_chat,
+            commands::list_chat_messages,
+            commands::clear_chat_messages,
+            commands::set_chat_message_applied,
             commands::cancel_ai_translation,
             commands::get_ai_selection_state,
             commands::delete_ai_selection_run,

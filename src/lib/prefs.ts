@@ -13,6 +13,8 @@ const KEYS = {
   zoom: "sagar.textZoom",
   sidebarWidth: "sagar.sidebarWidth",
   sourceWidth: "sagar.sourceWidth",
+  rightSidebarWidth: "sagar.rightSidebarWidth",
+  rightSidebarTab: "sagar.rightSidebarTab",
   scrollSync: "sagar.scrollSync",
   autoUpdateCheck: "sagar.autoUpdateCheck",
 } as const;
@@ -131,4 +133,23 @@ export function loadAutoUpdateCheck(): boolean {
 
 export function saveAutoUpdateCheck(enabled: boolean): void {
   write(KEYS.autoUpdateCheck, enabled ? "1" : "0");
+}
+
+export type RightSidebarTab = "resources" | "chat";
+
+export function loadRightSidebarWidth(): number {
+  const value = Number(read(KEYS.rightSidebarWidth));
+  return Number.isFinite(value) && value > 0 ? clampWidth(value, 240, 480) : 300;
+}
+
+export function saveRightSidebarWidth(value: number): void {
+  write(KEYS.rightSidebarWidth, String(clampWidth(value, 240, 480)));
+}
+
+export function loadRightSidebarTab(): RightSidebarTab {
+  return read(KEYS.rightSidebarTab) === "chat" ? "chat" : "resources";
+}
+
+export function saveRightSidebarTab(tab: RightSidebarTab): void {
+  write(KEYS.rightSidebarTab, tab);
 }

@@ -44,3 +44,18 @@ export function bookImageView(base: string): NodeViewRenderer {
     return { dom, update };
   };
 }
+
+/**
+ * Relative URL from one ZIP-root path to another, as saved in chapter XHTML
+ * (e.g. `OEBPS/text/c.xhtml` → `OEBPS/images/a.png` gives `../images/a.png`).
+ */
+export function relativeResourcePath(fromFile: string, toFile: string): string {
+  const from = fromFile.split("/").slice(0, -1);
+  const to = toFile.split("/");
+  let common = 0;
+  while (common < from.length && common < to.length - 1 && from[common] === to[common])
+    common += 1;
+  return [...from.slice(common).map(() => ".."), ...to.slice(common)]
+    .map((part) => (part === ".." ? part : encodeURIComponent(part)))
+    .join("/");
+}

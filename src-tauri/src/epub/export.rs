@@ -305,6 +305,9 @@ pub struct ExportInput {
     /// Edited resources (ZIP-root path → bytes) that replace snapshot
     /// entries verbatim, e.g. per-book stylesheet edits.
     pub resource_overrides: HashMap<String, Vec<u8>>,
+    /// Images added in the Resources sidebar (ZIP path → media type, bytes),
+    /// written as new manifest items.
+    pub added_resources: HashMap<String, (String, Vec<u8>)>,
 }
 
 pub fn run_export(input: ExportInput) -> Result<ExportOutcome, AppError> {
@@ -484,6 +487,12 @@ pub fn run_export(input: ExportInput) -> Result<ExportOutcome, AppError> {
                     .into(),
                 location: None,
             });
+        }
+    }
+    for (path, resource) in input.added_resources {
+        // A snapshot entry always wins; added paths are chosen to avoid them.
+        if !snapshot.contains(&path) {
+            added_images.entry(path).or_insert(resource);
         }
     }
     if !added_images.is_empty() {

@@ -57,6 +57,9 @@ const paths = {
   palette:
     "M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.5 0-.9-.7-1.3-.7-2.1 0-.8.6-1.4 1.4-1.4H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8ZM7.5 11h.01M10 7.5h.01M14.5 7.5h.01M17 11h.01",
   code: "M8 6 2 12l6 6M16 6l6 6-6 6M14 3l-4 18",
+  chat: "M4 4h16v12H8l-4 4V4Zm4 5h8M8 12h5",
+  send: "M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z",
+  panelRight: "M3 4h18v16H3V4Zm12 0v16",
   markdown: "M3 6h18v12H3V6Zm3 9V9l2.5 3L11 9v6M16 9v6M14 13l2 2 2-2",
   blockquote: "M5 6h5v6H5V6Zm0 6c0 4 2 5 4 5M14 6h5v6h-5V6Zm0 6c0 4 2 5 4 5",
   codeBlock: "M3 3h18v18H3V3Zm5 5-4 4 4 4M16 8l4 4-4 4",

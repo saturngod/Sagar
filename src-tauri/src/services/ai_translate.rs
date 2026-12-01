@@ -29,12 +29,12 @@ use crate::storage::ai_translate;
 /// Hard deadline for one chapter run; users can always cancel earlier.
 /// Thirty minutes covers long chapters and slow connections (all agents —
 /// Codex, OpenCode, Claude Code — share this path, as does AI HTML fix).
-const TRANSLATION_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+pub(super) const TRANSLATION_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// How often a running child is polled for cancel/deadline.
 const POLL_INTERVAL: Duration = Duration::from_millis(200);
 /// Refuse chapters (or proposals) that would make prompts/outputs unbounded.
 /// The source budget counts HTML characters, which run larger than text.
-const MAX_SOURCE_CHARS: usize = 200_000;
+pub(super) const MAX_SOURCE_CHARS: usize = 200_000;
 const MAX_OUTPUT_BYTES: usize = 1_000_000;
 /// How much tool stderr (if any) accompanies a failure message. Shown locally
 /// only, truncated; never logged or telemetered.
@@ -53,21 +53,21 @@ pub struct StartTranslationInput {
     pub improve_html: Option<String>,
 }
 
-struct ActiveJob {
-    cancel: AtomicBool,
+pub(super) struct ActiveJob {
+    pub(super) cancel: AtomicBool,
 }
 
-static JOBS: LazyLock<Mutex<HashMap<String, std::sync::Arc<ActiveJob>>>> =
+pub(super) static JOBS: LazyLock<Mutex<HashMap<String, std::sync::Arc<ActiveJob>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn lock_jobs() -> Result<MutexGuard<'static, HashMap<String, std::sync::Arc<ActiveJob>>>, AppError>
-{
+pub(super) fn lock_jobs()
+-> Result<MutexGuard<'static, HashMap<String, std::sync::Arc<ActiveJob>>>, AppError> {
     JOBS.lock()
         .map_err(|_| AppError::new("task_failed", "The translation job could not start."))
 }
 
 /// Resolve configured tags using the same display names as the toolbar.
-fn prompt_language(tag: &str) -> String {
+pub(super) fn prompt_language(tag: &str) -> String {
     // Same name catalog and primary-subtag fallback as the workspace toolbar.
     static NAMES: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
         serde_json::from_str(include_str!("../../../src/lib/languageNames.json"))
@@ -270,7 +270,7 @@ pub fn build_improve_request(draft_html: &str, current: &str) -> AiRequest {
 /// Replaces inline `data:` image sources with short placeholders so a draft's
 /// embedded images never travel to the tool. Returns the rewritten HTML and the
 /// original sources, indexed by placeholder number.
-fn stash_data_images(html: &str) -> (String, Vec<String>) {
+pub(super) fn stash_data_images(html: &str) -> (String, Vec<String>) {
     const MARKER: &str = "src=\"data:";
     let mut output = String::with_capacity(html.len());
     let mut stashed = Vec::new();
@@ -290,7 +290,7 @@ fn stash_data_images(html: &str) -> (String, Vec<String>) {
 }
 
 /// Puts stashed image sources back in place of their placeholders.
-fn restore_data_images(html: &str, stashed: &[String]) -> String {
+pub(super) fn restore_data_images(html: &str, stashed: &[String]) -> String {
     let mut output = html.to_string();
     // The closing quote is part of the match, so `-1` never matches `-10`.
     for (index, src) in stashed.iter().enumerate() {
@@ -1262,7 +1262,7 @@ fn normalize_trailing_rules(fragment: &str) -> Result<String, AppError> {
 /// content is rejected; unsupported or malformed markup is accepted and kept
 /// exactly as returned so a completed translation is never lost to Rich
 /// editor formatting limits.
-fn validate_proposal(raw: &[u8]) -> Result<String, AppError> {
+pub(super) fn validate_proposal(raw: &[u8]) -> Result<String, AppError> {
     if raw.len() > MAX_OUTPUT_BYTES {
         return Err(AppError::new(
             "proposal_too_large",
@@ -1305,7 +1305,7 @@ fn validate_proposal(raw: &[u8]) -> Result<String, AppError> {
 }
 
 /// Strips Markdown code fences tools often wrap around HTML answers.
-fn strip_code_fences(text: &str) -> &str {
+pub(super) fn strip_code_fences(text: &str) -> &str {
     let trimmed = text.trim();
     if !trimmed.starts_with("```") {
         return trimmed;
@@ -1415,7 +1415,11 @@ fn check_skeleton(original: &str, proposal: &str) -> Result<(), AppError> {
 /// them (the same convention manual image insertion uses; export packages
 /// them back). Unresolvable sources stay untouched — the original files are
 /// preserved in the package, so they still resolve on export.
-fn embed_proposal_images(html: &str, snapshot_path: &Path, chapter_href: &str) -> String {
+pub(super) fn embed_proposal_images(
+    html: &str,
+    snapshot_path: &Path,
+    chapter_href: &str,
+) -> String {
     let wrapped = format!("{FRAGMENT_OPENING}{html}</w>");
     let Ok(doc) = roxmltree::Document::parse(&wrapped) else {
         return html.to_string();

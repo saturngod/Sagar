@@ -2,6 +2,7 @@
 //! both Tauri plumbing and JSX concerns.
 
 pub mod ai;
+pub mod ai_chat;
 pub mod ai_selection;
 pub mod ai_translate;
 pub mod authoring;
@@ -13,6 +14,7 @@ pub mod fonts;
 pub mod import;
 mod opencode_stream;
 pub mod projects;
+pub mod resources;
 pub mod sharing;
 pub mod skill_install;
 pub mod skills;

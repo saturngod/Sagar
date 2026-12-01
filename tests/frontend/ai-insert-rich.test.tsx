@@ -266,3 +266,99 @@ test("HTML returns to Rich after immediate mount and chapter navigation without 
     await window.happyDOM.close();
   }
 });
+
+test("Resources sidebar inserts images in rich text and at the HTML cursor", async () => {
+  const window = new Window();
+  Object.assign(globalThis, {
+    window,
+    document: window.document,
+    navigator: window.navigator,
+    DOMParser: window.DOMParser,
+    Node: window.Node,
+    Element: window.Element,
+    HTMLElement: window.HTMLElement,
+    getComputedStyle: window.getComputedStyle.bind(window),
+    requestAnimationFrame: window.requestAnimationFrame.bind(window),
+    cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const { relativeResourcePath } = await import("../../src/features/translator/bookImages");
+  expect(relativeResourcePath("OEBPS/text/c1.xhtml", "OEBPS/images/map.png")).toBe(
+    "../images/map.png",
+  );
+  expect(relativeResourcePath("c1.xhtml", "images/a b.png")).toBe("images/a%20b.png");
+  expect(relativeResourcePath("OEBPS/c1.xhtml", "OEBPS/sagar-resources/x.png")).toBe(
+    "sagar-resources/x.png",
+  );
+
+  const insertRef: { current: ((src: string, alt: string) => string | null) | null } = {
+    current: null,
+  };
+  function InsertHarness() {
+    const content = useMemo(
+      () => ({
+        chapterId: "ch-insert",
+        title: "Chapter 1",
+        resourceHref: "OEBPS/text/c1.xhtml",
+        document: { html: "<p>Hello</p>", status: "draft", revision: 1 },
+        images: [],
+      }),
+      [],
+    );
+    const editor = useChapterEditor(content as never);
+    api = editor;
+    return createElement(TargetPane, {
+      projectId: "p1",
+      content: content as never,
+      loading: false,
+      error: null,
+      onRetry: () => {},
+      onReloadAfterConflict: () => {},
+      editor,
+      aiOpen: false,
+      onOpenAi: () => {},
+      onCloseAi: () => {},
+      authoring: true,
+      insertImageRef: insertRef as never,
+    });
+  }
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(createElement(InsertHarness)));
+    await settle(window);
+    expect(insertRef.current).not.toBeNull();
+    let result: string | null = "unset";
+    await act(async () => {
+      result = insertRef.current ? insertRef.current("../images/map.png", "map") : "missing";
+    });
+    expect(result).toBeNull();
+    await settle(window);
+    await act(async () => {
+      await api?.flushAll();
+    });
+    expect(lastSavedHtml).toContain('src="../images/map.png"');
+    expect(lastSavedHtml).toContain("Hello");
+
+    // HTML view: the tag goes in at the textarea cursor.
+    const htmlButton = container.querySelector<HTMLButtonElement>('button[aria-label="HTML view"]');
+    await act(async () => htmlButton?.click());
+    await settle(window);
+    const area = container.querySelector<HTMLTextAreaElement>(".html-code-editor textarea");
+    expect(area).not.toBeNull();
+    area?.setSelectionRange(0, 0);
+    await act(async () => {
+      result = insertRef.current ? insertRef.current("../images/cover.png", "cover") : "missing";
+    });
+    expect(result).toBeNull();
+    await act(async () => {
+      await api?.flushAll();
+    });
+    expect(lastSavedHtml?.startsWith('<img src="../images/cover.png" alt="cover"/>')).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    await window.happyDOM.close();
+  }
+});

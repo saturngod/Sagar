@@ -9,6 +9,7 @@ import type {
 } from "../../types/chapter";
 import type { HealthReport } from "../../types/health";
 import type {
+  BookResource,
   ChapterChange,
   ChapterSummary,
   CoverImage,
@@ -185,6 +186,61 @@ export async function moveBookChapter(
   } catch (error) {
     throw toCommandError(error);
   }
+}
+
+/** Images in the book's EPUB plus images added in the Resources sidebar. */
+export async function listBookResources(projectId: string): Promise<BookResource[]> {
+  try {
+    return await invoke<BookResource[]>("list_book_resources", { projectId });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+/** Opens the native picker for image files; empty on cancel. */
+export async function pickImageFiles(): Promise<string[]> {
+  try {
+    const selection = await open({
+      multiple: true,
+      directory: false,
+      filters: [
+        {
+          name: "Images",
+          extensions: ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"],
+        },
+      ],
+    });
+    if (selection === null) return [];
+    return Array.isArray(selection) ? selection : [selection];
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+/** Adds image files to the book; returns the added resources. */
+export async function addBookResources(
+  projectId: string,
+  paths: string[],
+): Promise<BookResource[]> {
+  try {
+    return await invoke<BookResource[]>("add_book_resources", { projectId, paths });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+/** Removes an added image that no chapter uses. */
+export async function deleteBookResource(projectId: string, href: string): Promise<void> {
+  try {
+    await invoke("delete_book_resource", { projectId, href });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+/** Display URL for a book resource, served from app storage. */
+export function bookResourceUrl(projectId: string, href: string): string {
+  return convertFileSrc(`${projectId}/${href}`, "epubres");
 }
 
 export async function deleteProject(projectId: string): Promise<void> {

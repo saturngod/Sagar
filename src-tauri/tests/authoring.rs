@@ -246,3 +246,102 @@ fn completed_export_requires_finished_chapters() {
     .expect_err("blocked");
     assert_eq!(error.code, "export_blocked");
 }
+
+fn png_file(dir: &std::path::Path, name: &str) -> PathBuf {
+    // 1×1 PNG.
+    const PNG: &[u8] = &[
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f,
+        0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8,
+        0xcf, 0xc0, 0xf0, 0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x89, 0x99, 0x3d, 0x1d, 0x00, 0x00,
+        0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+    let path = dir.join(name);
+    std::fs::write(&path, PNG).expect("png");
+    path
+}
+
+#[test]
+fn added_images_are_listed_used_and_exported() {
+    let data_dir = tempdir();
+    let created = new_book(&data_dir);
+    let project = created.project.id.as_str();
+    let files = tempdir();
+    let added = services::resources::add_resources(
+        &data_dir,
+        project,
+        &[
+            png_file(&files, "Cover Art.png"),
+            png_file(&files, "Cover Art.png"),
+        ],
+    )
+    .expect("add");
+    let hrefs: Vec<_> = added.iter().map(|r| r.href.as_str()).collect();
+    assert_eq!(
+        hrefs,
+        ["OEBPS/images/cover-art.png", "OEBPS/images/cover-art-2.png"]
+    );
+
+    let listed = services::resources::list_resources(&data_dir, project).expect("list");
+    assert_eq!(listed.len(), 2);
+    assert!(
+        listed
+            .iter()
+            .all(|r| r.origin == "added" && r.media_type == "image/png")
+    );
+
+    // Not an image: rejected, nothing added.
+    let text = files.join("notes.png");
+    std::fs::write(&text, b"hello").expect("write");
+    let error = services::resources::add_resources(&data_dir, project, &[text]).expect_err("bad");
+    assert_eq!(error.code, "invalid_image");
+    assert_eq!(
+        services::resources::list_resources(&data_dir, project)
+            .unwrap()
+            .len(),
+        2
+    );
+
+    let chapter = &created.chapters[0].id;
+    write(
+        &data_dir,
+        chapter,
+        "<p>Look:</p><p><img src=\"../images/cover-art.png\" alt=\"Cover\"/></p>",
+        "reviewed",
+    );
+    let error =
+        services::resources::delete_resource(&data_dir, project, "OEBPS/images/cover-art.png")
+            .expect_err("in use");
+    assert_eq!(error.code, "resource_in_use");
+    services::resources::delete_resource(&data_dir, project, "OEBPS/images/cover-art-2.png")
+        .expect("unused image is removed");
+
+    let out = tempdir().join("book.epub");
+    export(&data_dir, project, &out, "epub");
+    epub::export::validate_output(&out).expect("valid");
+    let file = std::fs::File::open(&out).expect("open");
+    let mut zip = zip::ZipArchive::new(file).expect("zip");
+    assert!(zip.by_name("OEBPS/images/cover-art.png").is_ok());
+    assert!(zip.by_name("OEBPS/images/cover-art-2.png").is_err());
+    let mut opf = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name("OEBPS/content.opf").unwrap(), &mut opf)
+        .unwrap();
+    assert!(opf.contains("href=\"images/cover-art.png\""), "{opf}");
+    assert!(opf.contains("media-type=\"image/png\""));
+
+    let kfx = tempdir().join("book.kfx");
+    export(&data_dir, project, &kfx, "kfx");
+}
+
+#[test]
+fn book_files_cannot_be_removed_as_resources() {
+    let data_dir = tempdir();
+    let created = new_book(&data_dir);
+    let error = services::resources::delete_resource(
+        &data_dir,
+        &created.project.id,
+        "OEBPS/styles/book.css",
+    )
+    .expect_err("not an added resource");
+    assert_eq!(error.code, "resource_not_found");
+}
