@@ -1,5 +1,40 @@
 # Plan.md — EPUB Translation Studio
 
+### Publish original books to SagarNet — 2026-12-01
+
+Books written in Sagar (`kind = original`) get a Publish to SagarNet button in
+the workspace header instead of the translation Upload/Download buttons. The
+dialog signs in with the existing OAuth session, lets the writer choose
+whether the book is public or private and which chapters are public (All
+public / All private shortcuts), and uploads chapters one at a time with
+progress and Stop. Readers see a chapter only while both it and the book are
+public. Only saved chapter HTML is sent, with book images inlined; empty
+chapters are skipped and the local project is never changed. Chapters removed
+locally are listed and deleted from SagarNet only when the writer opts in, and
+the whole SagarNet copy can be removed with confirmation.
+
+Rust adds `services/sharing/original.rs` (`original_status`, `original_prepare`,
+`original_upload_chapter`, `original_delete_chapter`, `original_delete_book`),
+routed through `sharing_request` as an untagged `Operation::Original` variant
+with one token renewal and retry. The project ID and local chapter IDs are the
+SagarNet `client_book_id` / `client_chapter_id`, so retries and a lost link
+find the existing copy; an unchanged chapter (same SHA-256 of the sent HTML,
+title, position and visibility) is not re-sent. SagarNet gained separate
+`original_books` / `original_chapters` tables and `/api/v1/original-books`,
+`/original-chapters` and `/me/original-books` endpoints, plus website reading
+pages at `/originals` (documented in SagarNet `docs/api.md`). Original books
+never enter the translation catalog. No milestone checkboxes advanced.
+
+Validation: SagarNet feature tests for owner/other-user/guest visibility,
+revision conflicts, sanitization, deletion and reading pages (full suite 170
+passing); Rust unit tests for operation routing and title limits (full suite
+passing, `cargo fmt --check` clean); 2 mocked dialog tests; `bun run check`
+passes; the frontend suite keeps its 5 pre-existing failures. Not verified: a
+native build against a live SagarNet, the dialog's rendered layout in light/
+dark at minimum window size, and Windows/Linux. New strings are English only.
+Next unfinished task: native smoke test of Publish → read on SagarNet from a
+second account.
+
 ### Chat: writing assistant in the right sidebar — 2026-12-01
 
 The Chat tab talks to the AI provider and model chosen in Settings → Translation
