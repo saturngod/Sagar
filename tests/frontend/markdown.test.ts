@@ -69,3 +69,19 @@ test("Markdown highlighting marks syntax and escapes chapter text", () => {
   expect(highlighted).toContain('<span class="hljs-bullet">-</span>');
   expect(highlighted).not.toContain("<script>");
 });
+
+test("Markdown becomes well-formed XHTML for saving", () => {
+  const html = markdownToHtml(
+    '# အခန်း ၁\n\n![121-building](../images/121-building.png)\n\nA & B<br>\n\n---\n\n```ts\nif (a > 0 && b < 1) console.log(\'x\');\n```\n',
+  );
+  expect(html).toContain('<img src="../images/121-building.png" alt="121-building"/>');
+  expect(html).toContain("<br/>");
+  expect(html).toContain("<hr/>");
+  expect(html).toContain("A &amp; B");
+  expect(html).toContain("a &gt; 0 &amp;&amp; b &lt; 1");
+  const parsed = new window.DOMParser().parseFromString(
+    `<w xmlns="http://www.w3.org/1999/xhtml">${html}</w>`,
+    "application/xml",
+  );
+  expect(parsed.querySelector("parsererror")).toBeNull();
+});

@@ -28,6 +28,8 @@ mock.module("@tauri-apps/api/core", () => ({
           title: "Mine",
           visibility: operation.public ? "public" : "private",
           web_url: "http://127.0.0.1/originals/5",
+          cover_sha256: "cover-hash",
+          cover_error: "The cover is too large.",
           chapters: [
             {
               id: 90,
@@ -129,11 +131,18 @@ test("publishes the book with per-chapter visibility and removes chapters delete
     );
     await act(async () => firstChapter?.click());
     expect(container.textContent).toContain("1 of 2 public");
+    const epub = [
+      ...container.querySelectorAll<HTMLInputElement>("input[type=checkbox]"),
+    ].find((input) => input.parentElement?.textContent?.includes("download EPUB"));
+    await act(async () => epub?.click());
 
     await click("Publish");
     expect(calls.find((call) => call.kind === "original_prepare")).toMatchObject({
       project: "project",
       public: true,
+      epub_downloads: true,
+      kfx_downloads: false,
+      cover_sha256: null,
     });
     const uploads = calls.filter((call) => call.kind === "original_upload_chapter");
     expect(uploads).toMatchObject([
@@ -144,6 +153,9 @@ test("publishes the book with per-chapter visibility and removes chapters delete
       "Published 1, unchanged 0, empty 1, removed 0.",
     );
     expect(calls.some((call) => call.kind === "original_delete_chapter")).toBe(false);
+    expect(container.textContent).toContain(
+      "The cover was not uploaded: The cover is too large.",
+    );
 
     const removeMissing = container.querySelector<HTMLInputElement>(
       ".publish-original__option input",
@@ -151,15 +163,23 @@ test("publishes the book with per-chapter visibility and removes chapters delete
     expect(container.textContent).toContain("Also remove 1 chapters");
     await act(async () => removeMissing?.click());
     await click("Update on SagarNet");
+    // The cover hash from the last publish is sent back, so an unchanged cover is skipped.
+    expect(calls.filter((call) => call.kind === "original_prepare").at(-1)).toMatchObject(
+      {
+        cover_sha256: "cover-hash",
+      },
+    );
     expect(calls.find((call) => call.kind === "original_delete_chapter")).toMatchObject({
       chapter: 90,
       revision: 2,
     });
 
     await click("Remove from SagarNet");
-    const confirm = [...container.querySelectorAll(".publish-original__confirm button")].find(
-      (button) => button.textContent?.trim() === "Remove from SagarNet",
-    ) as HTMLButtonElement | undefined;
+    const confirm = [
+      ...container.querySelectorAll(".publish-original__confirm button"),
+    ].find((button) => button.textContent?.trim() === "Remove from SagarNet") as
+      | HTMLButtonElement
+      | undefined;
     await act(async () => confirm?.click());
     expect(calls.at(-1)).toMatchObject({ kind: "original_delete_book", book: 5 });
     expect(container.textContent).toContain("Publish");

@@ -1,4 +1,12 @@
-import { type KeyboardEvent, useCallback, useEffect, useId, useState } from "react";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { FormDialog } from "../../components/FormDialog";
 import { Icon, type IconName } from "../../components/Icon";
 import { StatusNotice } from "../../components/StatusNotice";
@@ -8,12 +16,31 @@ import {
   addBookResources,
   bookResourceUrl,
   deleteBookResource,
+  IMAGE_EXTENSIONS,
   listBookResources,
+  onFileDrag,
   pickImageFiles,
 } from "../../lib/tauri/commands";
 import type { BookResource } from "../../types/project";
 import { relativeResourcePath } from "../translator/bookImages";
 import { type ChatBridge, ChatPanel } from "./ChatPanel";
+
+/** True when a dropped file path has an accepted image extension. */
+export function isImagePath(path: string): boolean {
+  const name = path.split(/[\\/]/).pop() ?? "";
+  const dot = name.lastIndexOf(".");
+  return dot > 0 && IMAGE_EXTENSIONS.includes(name.slice(dot + 1).toLowerCase());
+}
+
+/** Resources whose file name or path contains every word of the query. */
+export function filterResources(items: BookResource[], query: string): BookResource[] {
+  const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return items;
+  return items.filter((item) => {
+    const haystack = `${item.name} ${item.href}`.toLocaleLowerCase();
+    return words.every((word) => haystack.includes(word));
+  });
+}
 
 /** Image types the KFX converter keeps. */
 const KFX_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
@@ -147,6 +174,9 @@ function ResourcesPanel({
     text: string;
   } | null>(null);
   const [removing, setRemoving] = useState<BookResource | null>(null);
+  const [query, setQuery] = useState("");
+  const [dragOver, setDragOver] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   // Keep this callback stable: `t` changes identity between renders, and
   // depending on it would reload the list in a loop.
@@ -182,6 +212,10 @@ function ResourcesPanel({
       return;
     }
     if (paths.length === 0) return; // Picker cancelled.
+    await addPaths(paths);
+  }
+
+  async function addPaths(paths: string[]) {
     setAdding(true);
     try {
       const added = await addBookResources(projectId, paths);
@@ -208,6 +242,55 @@ function ResourcesPanel({
     }
   }
 
+  // Latest drop handler, so the native listener is registered only once.
+  const dropRef = useRef<(paths: string[]) => void>(() => {});
+  dropRef.current = (paths) => {
+    if (adding || list.status !== "ready") return;
+    const images = paths.filter(isImagePath);
+    if (images.length === 0) {
+      setNotice({
+        kind: "error",
+        text: t("Only PNG, JPEG, GIF, WebP, AVIF or BMP images can be added."),
+      });
+      return;
+    }
+    setNotice(null);
+    void addPaths(images);
+  };
+
+  useEffect(() => {
+    const inside = (x: number, y: number) => {
+      const rect = rootRef.current?.getBoundingClientRect();
+      return (
+        !!rect && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+      );
+    };
+    let unlisten: (() => void) | null = null;
+    let cancelled = false;
+    onFileDrag((event) => {
+      if (event.type === "leave") {
+        setDragOver(false);
+      } else if (event.type === "over") {
+        setDragOver(inside(event.x, event.y));
+      } else {
+        setDragOver(false);
+        if (inside(event.x, event.y)) dropRef.current(event.paths);
+      }
+    })
+      .then((stop) => {
+        if (cancelled) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {
+        // Drag and drop is unavailable outside the desktop shell; the
+        // Add images button still works.
+      });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
+
   function insert(resource: BookResource) {
     if (!chapterHref) return;
     const alt = resource.name.replace(/\.[^.]+$/, "");
@@ -221,13 +304,23 @@ function ResourcesPanel({
 
   const items = list.status === "ready" ? list.items : [];
   const empty = list.status === "ready" && items.length === 0;
+  const shown = useMemo(() => filterResources(items, query), [items, query]);
+  const searching = query.trim() !== "";
   const addLabel = adding ? t("Adding…") : t("Add images");
+  const countLabel = (count: number) =>
+    `${count} ${count === 1 ? t("image") : t("images")}`;
   return (
-    <div className="resources">
+    <div
+      ref={rootRef}
+      className={`resources${dragOver ? " resources--drag-over" : ""}`}
+      aria-busy={adding}
+    >
       <div className="resources__toolbar" hidden={empty || list.status !== "ready"}>
         <span className="resources__count" role="status">
           {list.status === "ready"
-            ? `${items.length} ${items.length === 1 ? t("image") : t("images")}`
+            ? searching
+              ? `${shown.length} ${t("of")} ${countLabel(items.length)}`
+              : countLabel(items.length)
             : ""}
         </span>
         <button
@@ -240,6 +333,24 @@ function ResourcesPanel({
           {addLabel}
         </button>
       </div>
+      {!empty && list.status === "ready" ? (
+        <label className="resources__search">
+          <Icon name="search" size={16} />
+          <input
+            type="search"
+            aria-label={t("Search images")}
+            placeholder={t("Search images…")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && query) {
+                event.stopPropagation();
+                setQuery("");
+              }
+            }}
+          />
+        </label>
+      ) : null}
       {notice ? (
         <StatusNotice
           kind={notice.kind}
@@ -285,13 +396,18 @@ function ResourcesPanel({
             {addLabel}
           </button>
           <p className="resources-empty__formats">
+            {t("Or drop image files here.")}
+            <br />
             {t("PNG, JPEG, GIF, WebP, AVIF or BMP · up to 8 MB")}
           </p>
         </div>
       ) : null}
-      {items.length > 0 ? (
+      {searching && items.length > 0 && shown.length === 0 ? (
+        <p className="resources__no-match">{t("No images match your search.")}</p>
+      ) : null}
+      {shown.length > 0 ? (
         <ul className="resources__grid">
-          {items.map((resource) => (
+          {shown.map((resource) => (
             <li key={resource.href} className="resources__item">
               <div className="resources__thumb">
                 <img
@@ -348,6 +464,12 @@ function ResourcesPanel({
             </li>
           ))}
         </ul>
+      ) : null}
+      {dragOver ? (
+        <div className="resources__drop-overlay" aria-hidden="true">
+          <Icon name="upload" size={22} />
+          <span>{t("Drop images to add them")}</span>
+        </div>
       ) : null}
       {removing ? (
         <RemoveImageDialog

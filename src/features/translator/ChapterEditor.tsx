@@ -7,6 +7,7 @@ import { BookAnchor } from "./bookAnchor";
 import { BookAttributes } from "./bookAttributes";
 import { bookImageView } from "./bookImages";
 import { BookTableCell, BookTableHeader, createBookStructure } from "./bookStructure";
+import { CodeHighlight } from "./codeHighlight";
 import { documentFragment, normalizeRichDocument } from "./richText";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { useSlashMenu } from "./useSlashMenu";
@@ -41,6 +42,7 @@ export function ChapterEditor({
       ...createBookStructure(imageBase),
       BookAttributes,
       BookAnchor,
+      CodeHighlight,
       ChapterTable.configure({ resizable: false }),
       TableRow,
       BookTableCell,

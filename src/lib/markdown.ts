@@ -63,9 +63,57 @@ export function htmlToMarkdown(html: string): string {
 
 export function markdownToHtml(markdown: string): string {
   if (markdown.trim() === "") return "";
-  return (
-    marked.parse(markdown, { async: false, gfm: true, breaks: false }) as string
-  ).trim();
+  const html = marked.parse(markdown, {
+    async: false,
+    gfm: true,
+    breaks: false,
+  }) as string;
+  // marked emits HTML (`<img …>`, `<br>`, `<hr>`, named entities), but the
+  // chapter is saved as XHTML, so re-serialize it as well-formed XML.
+  const document = new DOMParser().parseFromString(html, "text/html");
+  return Array.from(document.body.childNodes).map(toXhtml).join("").trim();
+}
+
+const VOID_ELEMENTS = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "source",
+  "track",
+  "wbr",
+]);
+
+function escapeText(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function escapeAttribute(value: string): string {
+  return escapeText(value).replace(/"/g, "&quot;");
+}
+
+function toXhtml(node: Node): string {
+  if (node.nodeType === 3) return escapeText(node.textContent ?? "");
+  if (node.nodeType === 8) {
+    const text = node.textContent ?? "";
+    return text.includes("--") || text.endsWith("-") ? "" : `<!--${text}-->`;
+  }
+  if (node.nodeType !== 1) return "";
+  const element = node as Element;
+  const tag = element.localName;
+  const attributes = Array.from(element.attributes)
+    .filter((attribute) => /^[A-Za-z_][\w.:-]*$/.test(attribute.name))
+    .map((attribute) => ` ${attribute.name}="${escapeAttribute(attribute.value)}"`)
+    .join("");
+  if (VOID_ELEMENTS.has(tag)) return `<${tag}${attributes}/>`;
+  const children = Array.from(element.childNodes).map(toXhtml).join("");
+  return `<${tag}${attributes}>${children}</${tag}>`;
 }
 
 /** Elements Markdown (with GitHub tables and strikethrough) can express. */

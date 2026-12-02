@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
   BlockStatus,
@@ -198,6 +199,36 @@ export async function listBookResources(projectId: string): Promise<BookResource
 }
 
 /** Opens the native picker for image files; empty on cancel. */
+/** A file drag over the app window, in CSS pixels relative to the viewport. */
+export type FileDragEvent =
+  | { type: "over"; x: number; y: number }
+  | { type: "drop"; x: number; y: number; paths: string[] }
+  | { type: "leave" };
+
+/**
+ * Listens for files dragged from the OS onto the window. The webview does
+ * not expose dropped file paths, so this uses Tauri's native drag-drop
+ * events. Resolves to an unlisten function.
+ */
+export async function onFileDrag(
+  handler: (event: FileDragEvent) => void,
+): Promise<() => void> {
+  const scale = window.devicePixelRatio || 1;
+  return getCurrentWebview().onDragDropEvent(({ payload }) => {
+    if (payload.type === "leave") {
+      handler({ type: "leave" });
+      return;
+    }
+    const x = payload.position.x / scale;
+    const y = payload.position.y / scale;
+    if (payload.type === "drop") handler({ type: "drop", x, y, paths: payload.paths });
+    else handler({ type: "over", x, y });
+  });
+}
+
+/** File extensions accepted as book images. */
+export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"];
+
 export async function pickImageFiles(): Promise<string[]> {
   try {
     const selection = await open({
@@ -206,7 +237,7 @@ export async function pickImageFiles(): Promise<string[]> {
       filters: [
         {
           name: "Images",
-          extensions: ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"],
+          extensions: IMAGE_EXTENSIONS,
         },
       ],
     });

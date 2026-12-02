@@ -732,11 +732,13 @@ fn escape_attribute(value: &str) -> String {
 }
 
 /// Replaces `<img>` tags that point at the book's own files with inline
-/// `data:` images read from the immutable snapshot, keeping only `src` and
-/// `alt` (all SagarNet keeps). The local draft is unchanged.
+/// `data:` images, keeping only `src` and `alt` (all SagarNet keeps). An
+/// image comes from those added in the Resources sidebar (`added`, by ZIP
+/// path) or else from the immutable snapshot. The local draft is unchanged.
 fn inline_book_images(
     html: &str,
     chapter_href: &str,
+    added: impl Fn(&str) -> Result<Option<Vec<u8>>, AppError>,
     snapshot: impl FnOnce() -> Result<std::path::PathBuf, AppError>,
 ) -> Result<String, AppError> {
     let wrapped = format!("<w>{html}</w>");
@@ -754,7 +756,8 @@ fn inline_book_images(
     if linked.is_empty() {
         return Ok(html.to_string());
     }
-    let mut archive = SafeArchive::open(&snapshot()?, &ArchiveLimits::default())?;
+    let mut snapshot = Some(snapshot);
+    let mut archive: Option<SafeArchive> = None;
     let mut output = wrapped.clone();
     for node in linked.iter().rev() {
         let src = node.attribute("src").unwrap_or("").trim();
@@ -763,9 +766,30 @@ fn inline_book_images(
                 "SagarNet can only include images stored in this book. Replace the linked image before sharing.",
             ));
         }
-        let bytes = archive
-            .read_entry(&crate::epub::resolve_href(chapter_href, src))
-            .map_err(|_| failure("A chapter image is missing from this book."))?;
+        let path = crate::epub::resolve_href(chapter_href, src);
+        let missing = || {
+            AppError::new(
+                "sharing_error",
+                format!(
+                    "The image “{src}” is not in this book. Insert it again from Resources, then upload."
+                ),
+            )
+        };
+        let bytes = match added(&path)? {
+            Some(bytes) => bytes,
+            None => {
+                if archive.is_none()
+                    && let Some(open) = snapshot.take()
+                {
+                    archive = Some(SafeArchive::open(&open()?, &ArchiveLimits::default())?);
+                }
+                archive
+                    .as_mut()
+                    .ok_or_else(missing)?
+                    .read_entry(&path)
+                    .map_err(|_| missing())?
+            }
+        };
         let mime = rich_text::image_mime_from_bytes(&bytes)
             .filter(|mime| {
                 matches!(
@@ -814,9 +838,12 @@ fn translation_html(
     if plain.trim().is_empty() {
         return Ok(None);
     }
-    let html = inline_book_images(&html, &chapter_href, || {
-        workspace::snapshot_path(data_dir, project)
-    })?;
+    let html = inline_book_images(
+        &html,
+        &chapter_href,
+        |path| Ok(crate::storage::resources::get(&conn, project, path)?.map(|(_, bytes)| bytes)),
+        || workspace::snapshot_path(data_dir, project),
+    )?;
     let (html, _) = validated_sharing_html(&html)?;
     Ok(Some((html, draft.revision)))
 }
@@ -857,8 +884,24 @@ fn hash_metadata(hash: &mut Sha256, value: &str) {
     hash.update(normalized.as_bytes());
 }
 
-fn fingerprint(data_dir: &Path, project_id: &str) -> Result<Fingerprint, AppError> {
+/// A book imported for translation. Books written in Sagar publish through
+/// the original-book API (`original`), never as translations of a catalog
+/// book, so translation operations refuse them.
+fn translation_project(
+    data_dir: &Path,
+    project_id: &str,
+) -> Result<crate::domain::ProjectSummary, AppError> {
     let project = projects::get_project(data_dir, project_id)?;
+    if project.kind == crate::services::authoring::KIND_ORIGINAL {
+        return Err(failure(
+            "This book was written in Sagar. Publish it from Book Settings → Upload all or the Publish button.",
+        ));
+    }
+    Ok(project)
+}
+
+fn fingerprint(data_dir: &Path, project_id: &str) -> Result<Fingerprint, AppError> {
+    let project = translation_project(data_dir, project_id)?;
     let mut archive = SafeArchive::open(
         &workspace::snapshot_path(data_dir, project_id)?,
         &ArchiveLimits::default(),
@@ -1169,7 +1212,7 @@ fn upload_content(
     local_chapter: &str,
     language: &str,
 ) -> Result<Option<(String, i64)>, AppError> {
-    if !projects::get_project(data_dir, project)?
+    if !translation_project(data_dir, project)?
         .target_language
         .eq_ignore_ascii_case(language)
     {
@@ -1594,7 +1637,7 @@ pub async fn request(
                         "The local translation changed. Preview it again before sharing.",
                     ));
                 }
-                if !projects::get_project(&data_dir, &project)?
+                if !translation_project(&data_dir, &project)?
                     .target_language
                     .eq_ignore_ascii_case(&expected_language)
                 {
@@ -1854,6 +1897,85 @@ mod tests {
     }
 
     #[test]
+    fn inlines_images_added_from_resources_in_a_book_written_in_sagar() {
+        let directory = tempfile::tempdir().expect("data directory");
+        let data = directory.path();
+        let created = crate::services::authoring::create_book(
+            data,
+            crate::services::authoring::NewBookInput {
+                title: "Own Book".into(),
+                author: None,
+                language: "my".into(),
+                first_chapter_title: "Chapter 1".into(),
+            },
+        )
+        .expect("own book");
+        let project = created.project.id;
+        let chapter = &created.chapters[0];
+        {
+            let conn = workspace::open_db(data).expect("db");
+            crate::storage::resources::insert(
+                &conn,
+                &project,
+                "OEBPS/images/wf.png",
+                "image/png",
+                &png(20, 10, 0),
+            )
+            .expect("added image");
+        }
+        let revision = {
+            let conn = workspace::open_db(data).expect("db");
+            crate::storage::documents::load(&conn, &chapter.id)
+                .expect("draft")
+                .revision
+        };
+        workspace::save_chapter_document(
+            data,
+            &chapter.id,
+            Some(r#"<p>စာ</p><p><img src="../images/wf.png" alt="Flow"/></p>"#.into()),
+            "draft",
+            revision,
+        )
+        .expect("save draft");
+
+        let (content, _) = translation_html(data, &project, &chapter.id)
+            .expect("prepared")
+            .expect("content");
+        assert!(
+            content.contains(r#"<img src="data:image/png;base64,"#),
+            "{content}"
+        );
+        assert!(!content.contains("../images/wf.png"), "{content}");
+    }
+
+    #[test]
+    fn translation_operations_refuse_books_written_in_sagar() {
+        let directory = tempfile::tempdir().expect("data directory");
+        let created = crate::services::authoring::create_book(
+            directory.path(),
+            crate::services::authoring::NewBookInput {
+                title: "Own Book".into(),
+                author: None,
+                language: "my".into(),
+                first_chapter_title: "Chapter 1".into(),
+            },
+        )
+        .expect("own book");
+        let project = created.project.id;
+        let chapter = created.chapters[0].id.clone();
+
+        // `match`, `create` and TOC sync fingerprint the source book.
+        let refused = fingerprint(directory.path(), &project)
+            .err()
+            .expect("fingerprint refused");
+        assert!(refused.message.contains("written in Sagar"));
+        // Upload all's `upload_chapter` reads the draft through this check.
+        let refused =
+            upload_content(directory.path(), &project, &chapter, "my").expect_err("upload refused");
+        assert!(refused.message.contains("written in Sagar"));
+    }
+
+    #[test]
     fn fingerprints_source_text_in_reading_order_independently_of_packaging() {
         let directory = tempfile::tempdir().expect("fixture directory");
         let path = directory.path();
@@ -2042,6 +2164,10 @@ mod tests {
         assert!(validated_sharing_html(&text).is_ok());
     }
 
+    fn no_added(_: &str) -> Result<Option<Vec<u8>>, AppError> {
+        Ok(None)
+    }
+
     #[test]
     fn inlines_book_images_from_the_snapshot() {
         let directory = tempfile::tempdir().expect("fixture directory");
@@ -2058,7 +2184,8 @@ mod tests {
         let html =
             r#"<p>စာ</p><p><img src="images/lady.png" alt="A &quot;lady&quot;" width="400"/></p>"#;
         let inlined =
-            inline_book_images(html, "OEBPS/ch1.xhtml", || Ok(snapshot.clone())).expect("inlined");
+            inline_book_images(html, "OEBPS/ch1.xhtml", no_added, || Ok(snapshot.clone()))
+                .expect("inlined");
         assert!(inlined.starts_with("<p>စာ</p><p><img src=\"data:image/png;base64,"));
         assert!(
             inlined.ends_with(r#"alt="A &quot;lady&quot;"/></p>"#),
@@ -2066,12 +2193,24 @@ mod tests {
         );
         assert!(validated_sharing_html(&inlined).is_ok());
 
-        let missing = r#"<p><img src="images/gone.png" alt=""/></p>"#;
-        assert!(inline_book_images(missing, "OEBPS/ch1.xhtml", || Ok(snapshot.clone())).is_err());
+        let missing = r#"<p><img src="Files/gone.png" alt=""/></p>"#;
+        let error =
+            inline_book_images(
+                missing,
+                "OEBPS/ch1.xhtml",
+                no_added,
+                || Ok(snapshot.clone()),
+            )
+            .expect_err("missing image");
+        assert!(
+            error.message.contains("“Files/gone.png”"),
+            "{}",
+            error.message
+        );
         let two =
             r#"<p><img src="images/lady.png" alt=""/><img src="images/lady.png" alt=""/></p>"#;
-        let inlined =
-            inline_book_images(two, "OEBPS/ch1.xhtml", || Ok(snapshot.clone())).expect("two");
+        let inlined = inline_book_images(two, "OEBPS/ch1.xhtml", no_added, || Ok(snapshot.clone()))
+            .expect("two");
         assert_eq!(inlined.matches("data:image/png;base64,").count(), 2);
     }
 

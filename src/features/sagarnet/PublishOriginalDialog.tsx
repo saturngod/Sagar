@@ -29,6 +29,15 @@ export type RemoteOriginalBook = {
   title: string;
   visibility: Visibility;
   web_url?: string;
+  cover_url?: string | null;
+  epub_downloads_enabled?: boolean;
+  kfx_downloads_enabled?: boolean;
+  epub_download_count?: number;
+  kfx_download_count?: number;
+  /** Hash of the cover SagarNet has from this device (from `original_prepare`). */
+  cover_sha256?: string | null;
+  /** Why the cover could not be uploaded; the rest was published. */
+  cover_error?: string;
   chapters: RemoteOriginalChapter[];
 };
 
@@ -43,6 +52,26 @@ type Summary = {
   removed: number;
   failures: { title: string; message: string }[];
 };
+
+/** Remembers which cover this device last uploaded, so it is sent only when it changes. */
+function coverKey(host: string | null, project: string) {
+  return `sagar.sagarnet.original-cover.${host ?? "default"}.${project}`;
+}
+function loadCoverHash(host: string | null, project: string): string | null {
+  try {
+    return localStorage.getItem(coverKey(host, project));
+  } catch {
+    return null;
+  }
+}
+function saveCoverHash(host: string | null, project: string, hash: string | null) {
+  try {
+    if (hash) localStorage.setItem(coverKey(host, project), hash);
+    else localStorage.removeItem(coverKey(host, project));
+  } catch {
+    // Without storage the cover is uploaded again on the next publish.
+  }
+}
 
 /** Fills `{name}` placeholders in a translated message. */
 function fill(message: string, values: Record<string, number>) {
@@ -75,6 +104,47 @@ export function PublishOriginalDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  return (
+    <FormDialog
+      title={t("Publish to SagarNet")}
+      titleId="publish-original-title"
+      busy={busy}
+      onClose={onClose}
+    >
+      <PublishOriginalPanel
+        project={project}
+        chapters={chapters}
+        onFlush={onFlush}
+        onBusyChange={setBusy}
+        onClose={onClose}
+      />
+    </FormDialog>
+  );
+}
+
+/**
+ * The own-book publishing flow, shared by the workspace Publish dialog and
+ * Book Settings → Upload all. Without `onClose` it is embedded in another
+ * dialog that owns closing, so it shows no Close button or footer.
+ */
+export function PublishOriginalPanel({
+  project,
+  chapters,
+  onFlush,
+  onBusyChange,
+  onClose,
+}: {
+  project: ProjectSummary;
+  chapters: ChapterSummary[];
+  /** Saves pending editor changes; absent when no chapter is open. */
+  onFlush?: () => Promise<boolean>;
+  /** Reports when publishing starts and ends, so the host can block closing. */
+  onBusyChange?: (busy: boolean) => void;
+  onClose?: () => void;
+}) {
+  const { t } = useTranslation();
+  const embedded = !onClose;
   const [phase, setPhase] = useState<Phase>({
     kind: "loading",
     label: t("Connecting to SagarNet…"),
@@ -84,6 +154,10 @@ export function PublishOriginalDialog({
   const [bookPublic, setBookPublic] = useState(false);
   const [chapterPublic, setChapterPublic] = useState<Record<string, boolean>>({});
   const [removeMissing, setRemoveMissing] = useState(false);
+  const [epubDownloads, setEpubDownloads] = useState(false);
+  const [kfxDownloads, setKfxDownloads] = useState(false);
+  const [host, setHost] = useState<string | null>(null);
+  const [coverError, setCoverError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -91,6 +165,12 @@ export function PublishOriginalDialog({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const stopRequested = useRef(false);
   const started = useRef(false);
+  const busyChange = useRef(onBusyChange);
+  busyChange.current = onBusyChange;
+  useEffect(() => {
+    busyChange.current?.(busy);
+  }, [busy]);
+  useEffect(() => () => busyChange.current?.(false), []);
 
   const localIds = new Set(chapters.map((chapter) => chapter.id));
   const remoteByClient = new Map(
@@ -106,6 +186,8 @@ export function PublishOriginalDialog({
     (book: RemoteOriginalBook | null) => {
       setRemote(book);
       setBookPublic(book?.visibility === "public");
+      setEpubDownloads(book?.epub_downloads_enabled ?? false);
+      setKfxDownloads(book?.kfx_downloads_enabled ?? false);
       const byClient = new Map(
         (book?.chapters ?? []).map((chapter) => [chapter.client_chapter_id, chapter]),
       );
@@ -133,6 +215,7 @@ export function PublishOriginalDialog({
       setError(null);
       try {
         const availability = await invoke<Availability>("sharing_availability");
+        setHost(availability.host);
         if (!availability.available) {
           setPhase({ kind: "unavailable" });
           return;
@@ -177,6 +260,7 @@ export function PublishOriginalDialog({
     setError(null);
     setSummary(null);
     setConfirmingDelete(false);
+    setCoverError(null);
     stopRequested.current = false;
     const result: Summary = {
       uploaded: 0,
@@ -186,15 +270,20 @@ export function PublishOriginalDialog({
       failures: [],
     };
     try {
-      if (!(await onFlush())) {
+      if (onFlush && !(await onFlush())) {
         setError(t("Save your current chapter before publishing."));
         return;
       }
       const book = await sagarnetRequest<RemoteOriginalBook>("original_prepare", {
         project: project.id,
         public: bookPublic,
+        epub_downloads: epubDownloads,
+        kfx_downloads: kfxDownloads,
+        cover_sha256: loadCoverHash(host, project.id),
       });
       setRemote(book);
+      saveCoverHash(host, project.id, book.cover_sha256 ?? null);
+      if (book.cover_error) setCoverError(book.cover_error);
       const existing = new Map(
         book.chapters.map((chapter) => [chapter.client_chapter_id, chapter]),
       );
@@ -289,287 +378,324 @@ export function PublishOriginalDialog({
   }
 
   return (
-    <FormDialog
-      title={t("Publish to SagarNet")}
-      titleId="publish-original-title"
-      busy={busy}
-      onClose={onClose}
+    <div
+      className={
+        embedded ? "publish-original publish-original--embedded" : "publish-original"
+      }
     >
-      <div className="publish-original">
-        <p className="dialog__muted">
-          {t(
-            "Publish this book on SagarNet for others to read. You decide whether the book and each chapter is public or private. Readers see a chapter only while both the book and the chapter are public. Only saved chapter text is sent.",
-          )}
-        </p>
-        {error ? <StatusNotice kind="error">{error}</StatusNotice> : null}
+      <p className="dialog__muted">
+        {t(
+          "Publish this book on SagarNet for others to read. You decide whether the book and each chapter is public or private. Readers see a chapter only while both the book and the chapter are public. Only saved chapter text and the title, author, description and cover from Book Settings are sent.",
+        )}
+      </p>
+      {error ? <StatusNotice kind="error">{error}</StatusNotice> : null}
 
-        {phase.kind === "loading" ? (
-          <StatusNotice kind="loading">{phase.label}</StatusNotice>
-        ) : null}
+      {phase.kind === "loading" ? (
+        <StatusNotice kind="loading">{phase.label}</StatusNotice>
+      ) : null}
 
-        {phase.kind === "unavailable" ? (
-          <StatusNotice kind="error">
-            {t("SagarNet sharing is not set up in this version of Sagar.")}
-          </StatusNotice>
-        ) : null}
+      {phase.kind === "unavailable" ? (
+        <StatusNotice kind="error">
+          {t("SagarNet sharing is not set up in this version of Sagar.")}
+        </StatusNotice>
+      ) : null}
 
-        {phase.kind === "signed-out" ? (
+      {phase.kind === "signed-out" ? (
+        <div className="publish-original__account">
+          <span>{t("Sign in to SagarNet to publish this book.")}</span>
+          <button
+            type="button"
+            className="btn btn--primary"
+            data-autofocus
+            onClick={() => void connect(true)}
+          >
+            <Icon name="user" />
+            {t("Sign in")}
+          </button>
+        </div>
+      ) : null}
+
+      {phase.kind === "ready" && account ? (
+        <>
           <div className="publish-original__account">
-            <span>{t("Sign in to SagarNet to publish this book.")}</span>
-            <button
-              type="button"
-              className="btn btn--primary"
-              data-autofocus
-              onClick={() => void connect(true)}
-            >
-              <Icon name="user" />
-              {t("Sign in")}
-            </button>
-          </div>
-        ) : null}
-
-        {phase.kind === "ready" && account ? (
-          <>
-            <div className="publish-original__account">
-              <span>
-                {t("Signed in as")} <strong>{account.name ?? account.email}</strong>
-              </span>
-              {remote?.web_url ? (
-                <button
-                  type="button"
-                  className="btn btn--small"
-                  onClick={() => remote.web_url && void openUrl(remote.web_url)}
-                >
-                  <Icon name="globe" />
-                  {t("View on SagarNet")}
-                </button>
-              ) : null}
-            </div>
-
-            <fieldset className="publish-original__visibility" disabled={busy}>
-              <legend>{t("Book visibility")}</legend>
-              <label>
-                <input
-                  type="radio"
-                  name="publish-original-book-visibility"
-                  checked={!bookPublic}
-                  onChange={() => setBookPublic(false)}
-                />
-                <Icon name="lock" />
-                {t("Private — only you can see it")}
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="publish-original-book-visibility"
-                  checked={bookPublic}
-                  onChange={() => setBookPublic(true)}
-                />
+            <span>
+              {t("Signed in as")} <strong>{account.name ?? account.email}</strong>
+            </span>
+            {remote?.web_url ? (
+              <button
+                type="button"
+                className="btn btn--small"
+                onClick={() => remote.web_url && void openUrl(remote.web_url)}
+              >
                 <Icon name="globe" />
-                {t("Public — anyone can read its public chapters")}
-              </label>
-            </fieldset>
+                {t("View on SagarNet")}
+              </button>
+            ) : null}
+          </div>
 
-            <div className="publish-original__chapters-header">
-              <h3 id="publish-original-chapters">
-                {t("Chapters")}{" "}
+          <fieldset className="publish-original__visibility" disabled={busy}>
+            <legend>{t("Book visibility")}</legend>
+            <label>
+              <input
+                type="radio"
+                name="publish-original-book-visibility"
+                checked={!bookPublic}
+                onChange={() => setBookPublic(false)}
+              />
+              <Icon name="lock" />
+              {t("Private — only you can see it")}
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="publish-original-book-visibility"
+                checked={bookPublic}
+                onChange={() => setBookPublic(true)}
+              />
+              <Icon name="globe" />
+              {t("Public — anyone can read its public chapters")}
+            </label>
+          </fieldset>
+
+          <fieldset className="publish-original__visibility" disabled={busy}>
+            <legend>{t("Downloads")}</legend>
+            <label>
+              <input
+                type="checkbox"
+                checked={epubDownloads}
+                onChange={(event) => setEpubDownloads(event.target.checked)}
+              />
+              <Icon name="download" />
+              {t("Readers can download EPUB")}
+              {remote?.epub_downloads_enabled &&
+              remote.epub_download_count !== undefined ? (
                 <span className="dialog__muted">
-                  {fill(t("{public} of {total} public"), {
-                    public: publicCount,
-                    total: chapters.length,
-                  })}
+                  {fill(t("· {count} downloads"), { count: remote.epub_download_count })}
                 </span>
-              </h3>
+              ) : null}
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={kfxDownloads}
+                onChange={(event) => setKfxDownloads(event.target.checked)}
+              />
+              <Icon name="download" />
+              {t("Readers can download KFX (Kindle)")}
+              {remote?.kfx_downloads_enabled &&
+              remote.kfx_download_count !== undefined ? (
+                <span className="dialog__muted">
+                  {fill(t("· {count} downloads"), { count: remote.kfx_download_count })}
+                </span>
+              ) : null}
+            </label>
+            <p className="dialog__muted">
+              {t(
+                "Downloads include only public chapters. Turning a format off removes its file from SagarNet.",
+              )}
+            </p>
+          </fieldset>
+
+          <div className="publish-original__chapters-header">
+            <h3 id="publish-original-chapters">
+              {t("Chapters")}{" "}
+              <span className="dialog__muted">
+                {fill(t("{public} of {total} public"), {
+                  public: publicCount,
+                  total: chapters.length,
+                })}
+              </span>
+            </h3>
+            <div className="button-row">
+              <button
+                type="button"
+                className="btn btn--small"
+                disabled={busy}
+                onClick={() => setAll(true)}
+              >
+                <Icon name="globe" />
+                {t("All public")}
+              </button>
+              <button
+                type="button"
+                className="btn btn--small"
+                disabled={busy}
+                onClick={() => setAll(false)}
+              >
+                <Icon name="lock" />
+                {t("All private")}
+              </button>
+            </div>
+          </div>
+          <ol
+            className="publish-original__chapters"
+            aria-labelledby="publish-original-chapters"
+          >
+            {chapters.map((chapter, index) => (
+              <li key={chapter.id}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={chapterPublic[chapter.id] ?? false}
+                    disabled={busy}
+                    onChange={(event) =>
+                      setChapterPublic((current) => ({
+                        ...current,
+                        [chapter.id]: event.target.checked,
+                      }))
+                    }
+                  />
+                  <span className="publish-original__number">{index + 1}</span>
+                  <span className="publish-original__title">{chapter.title}</span>
+                  <span className="publish-original__status">
+                    {chapterStatus(chapter)}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ol>
+          <p className="dialog__muted">
+            {t("A checked chapter is public. Empty chapters are not published.")}
+          </p>
+
+          {missing.length > 0 ? (
+            <label className="publish-original__option">
+              <input
+                type="checkbox"
+                checked={removeMissing}
+                disabled={busy}
+                onChange={(event) => setRemoveMissing(event.target.checked)}
+              />
+              {fill(
+                t(
+                  "Also remove {count} chapters from SagarNet that are no longer in this book",
+                ),
+                { count: missing.length },
+              )}
+            </label>
+          ) : null}
+
+          {coverError ? (
+            <StatusNotice kind="info">
+              {t("The cover was not uploaded:")} {coverError}
+            </StatusNotice>
+          ) : null}
+
+          {progress ? (
+            <StatusNotice kind="loading">
+              {fill(t("Publishing {done} of {total}…"), {
+                done: progress.done,
+                total: progress.total,
+              })}
+            </StatusNotice>
+          ) : null}
+
+          {summary ? (
+            <StatusNotice kind={summary.failures.length ? "error" : "success"}>
+              {fill(
+                t(
+                  "Published {uploaded}, unchanged {unchanged}, empty {empty}, removed {removed}.",
+                ),
+                {
+                  uploaded: summary.uploaded,
+                  unchanged: summary.unchanged,
+                  empty: summary.empty,
+                  removed: summary.removed,
+                },
+              )}
+              {summary.failures.length ? (
+                <ul className="publish-original__failures">
+                  {summary.failures.map((failure) => (
+                    <li key={failure.title}>
+                      <strong>{failure.title}</strong>: {failure.message}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </StatusNotice>
+          ) : null}
+
+          {confirmingDelete && remote ? (
+            <div className="publish-original__confirm" role="alert">
+              <span>
+                {t(
+                  "Remove this book and all its chapters from SagarNet? Readers lose access. Your book in Sagar is not changed.",
+                )}
+              </span>
               <div className="button-row">
                 <button
                   type="button"
-                  className="btn btn--small"
+                  className="btn"
                   disabled={busy}
-                  onClick={() => setAll(true)}
+                  onClick={() => setConfirmingDelete(false)}
                 >
-                  <Icon name="globe" />
-                  {t("All public")}
+                  <Icon name="close" />
+                  {t("Cancel")}
                 </button>
                 <button
                   type="button"
-                  className="btn btn--small"
+                  className="btn btn--danger"
                   disabled={busy}
-                  onClick={() => setAll(false)}
+                  onClick={() => void deleteBook()}
                 >
-                  <Icon name="lock" />
-                  {t("All private")}
+                  <Icon name="trash" />
+                  {busy ? t("Removing…") : t("Remove from SagarNet")}
                 </button>
               </div>
             </div>
-            <ol
-              className="publish-original__chapters"
-              aria-labelledby="publish-original-chapters"
-            >
-              {chapters.map((chapter, index) => (
-                <li key={chapter.id}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={chapterPublic[chapter.id] ?? false}
-                      disabled={busy}
-                      onChange={(event) =>
-                        setChapterPublic((current) => ({
-                          ...current,
-                          [chapter.id]: event.target.checked,
-                        }))
-                      }
-                    />
-                    <span className="publish-original__number">{index + 1}</span>
-                    <span className="publish-original__title">{chapter.title}</span>
-                    <span className="publish-original__status">
-                      {chapterStatus(chapter)}
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ol>
-            <p className="dialog__muted">
-              {t("A checked chapter is public. Empty chapters are not published.")}
-            </p>
+          ) : null}
 
-            {missing.length > 0 ? (
-              <label className="publish-original__option">
-                <input
-                  type="checkbox"
-                  checked={removeMissing}
-                  disabled={busy}
-                  onChange={(event) => setRemoveMissing(event.target.checked)}
-                />
-                {fill(
-                  t(
-                    "Also remove {count} chapters from SagarNet that are no longer in this book",
-                  ),
-                  { count: missing.length },
-                )}
-              </label>
-            ) : null}
-
-            {progress ? (
-              <StatusNotice kind="loading">
-                {fill(t("Publishing {done} of {total}…"), {
-                  done: progress.done,
-                  total: progress.total,
-                })}
-              </StatusNotice>
-            ) : null}
-
-            {summary ? (
-              <StatusNotice kind={summary.failures.length ? "error" : "success"}>
-                {fill(
-                  t(
-                    "Published {uploaded}, unchanged {unchanged}, empty {empty}, removed {removed}.",
-                  ),
-                  {
-                    uploaded: summary.uploaded,
-                    unchanged: summary.unchanged,
-                    empty: summary.empty,
-                    removed: summary.removed,
-                  },
-                )}
-                {summary.failures.length ? (
-                  <ul className="publish-original__failures">
-                    {summary.failures.map((failure) => (
-                      <li key={failure.title}>
-                        <strong>{failure.title}</strong>: {failure.message}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </StatusNotice>
-            ) : null}
-
-            {confirmingDelete && remote ? (
-              <div className="publish-original__confirm" role="alert">
-                <span>
-                  {t(
-                    "Remove this book and all its chapters from SagarNet? Readers lose access. Your book in Sagar is not changed.",
-                  )}
-                </span>
-                <div className="button-row">
+          <div className={embedded ? undefined : "settings-footer"}>
+            <div className="settings-footer__actions">
+              {remote ? (
+                <button
+                  type="button"
+                  className="btn btn--danger"
+                  disabled={busy || confirmingDelete}
+                  onClick={() => setConfirmingDelete(true)}
+                >
+                  <Icon name="trash" />
+                  {t("Remove from SagarNet")}
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="button-row">
+                {busy && progress ? (
                   <button
                     type="button"
                     className="btn"
-                    disabled={busy}
-                    onClick={() => setConfirmingDelete(false)}
+                    onClick={() => {
+                      stopRequested.current = true;
+                    }}
                   >
+                    <Icon name="stop" />
+                    {t("Stop")}
+                  </button>
+                ) : onClose ? (
+                  <button type="button" className="btn" disabled={busy} onClick={onClose}>
                     <Icon name="close" />
-                    {t("Cancel")}
+                    {t("Close")}
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn--danger"
-                    disabled={busy}
-                    onClick={() => void deleteBook()}
-                  >
-                    <Icon name="trash" />
-                    {busy ? t("Removing…") : t("Remove from SagarNet")}
-                  </button>
-                </div>
-              </div>
-            ) : null}
-
-            <div className="settings-footer">
-              <div className="settings-footer__actions">
-                {remote ? (
-                  <button
-                    type="button"
-                    className="btn btn--danger"
-                    disabled={busy || confirmingDelete}
-                    onClick={() => setConfirmingDelete(true)}
-                  >
-                    <Icon name="trash" />
-                    {t("Remove from SagarNet")}
-                  </button>
-                ) : (
-                  <span />
-                )}
-                <div className="button-row">
-                  {busy && progress ? (
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => {
-                        stopRequested.current = true;
-                      }}
-                    >
-                      <Icon name="stop" />
-                      {t("Stop")}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={busy}
-                      onClick={onClose}
-                    >
-                      <Icon name="close" />
-                      {t("Close")}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn--primary"
-                    disabled={busy || chapters.length === 0}
-                    onClick={() => void publish()}
-                  >
-                    <Icon name="cloudUpload" />
-                    {busy && progress
-                      ? t("Publishing…")
-                      : remote
-                        ? t("Update on SagarNet")
-                        : t("Publish")}
-                  </button>
-                </div>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  disabled={busy || chapters.length === 0}
+                  onClick={() => void publish()}
+                >
+                  <Icon name="cloudUpload" />
+                  {busy && progress
+                    ? t("Publishing…")
+                    : remote
+                      ? t("Update on SagarNet")
+                      : t("Publish")}
+                </button>
               </div>
             </div>
-          </>
-        ) : null}
-      </div>
-    </FormDialog>
+          </div>
+        </>
+      ) : null}
+    </div>
   );
 }

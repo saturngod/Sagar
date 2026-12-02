@@ -1,7 +1,6 @@
 import { expect, mock, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act, createElement } from "react";
-import { createRoot } from "react-dom/client";
 
 let resources = [
   { href: "OEBPS/images/cover.png", name: "cover.png", mediaType: "image/png", size: 52000, origin: "added" },
@@ -24,6 +23,15 @@ mock.module("@tauri-apps/api/core", () => ({
   },
 }));
 mock.module("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
+let dragHandler: ((event: { payload: Record<string, unknown> }) => void) | null = null;
+mock.module("@tauri-apps/api/webview", () => ({
+  getCurrentWebview: () => ({
+    onDragDropEvent: async (handler: typeof dragHandler) => {
+      dragHandler = handler;
+      return () => { if (dragHandler === handler) dragHandler = null; };
+    },
+  }),
+}));
 mock.module("@tauri-apps/plugin-dialog", () => ({
   open: async () => ["/tmp/New Photo.png"],
   save: async () => null,
@@ -35,6 +43,7 @@ Object.assign(globalThis, {
   HTMLElement: window.HTMLElement, HTMLButtonElement: window.HTMLButtonElement,
   Node: window.Node, Element: window.Element, IS_REACT_ACT_ENVIRONMENT: true,
 });
+const { createRoot } = await import("react-dom/client");
 const { RightSidebar } = await import("../../src/features/workspace/RightSidebar");
 
 const chatBridge = { getDraft: () => "", applyDraft: () => null };
@@ -87,6 +96,64 @@ test("Resources lists, adds and inserts images; Chat asks for a model first", as
     await act(async () => root.unmount());
     container.remove();
   }
+}, 10_000);
+
+test("Resources search filters images and dropped image files are added", async () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(createElement(RightSidebar, {
+        projectId: "p1", chapterId: "c1", chapterHref: "OEBPS/text/c1.xhtml", tab: "resources", chatBridge,
+        onTabChange: () => {}, onClose: () => {}, onInsertImage: () => null,
+      })),
+    );
+    await flush();
+    const names = () => Array.from(container.querySelectorAll(".resources__name")).map((el) => el.textContent);
+    const search = container.querySelector<HTMLInputElement>('input[aria-label="Search images"]')!;
+    const type = async (value: string) => {
+      await act(async () => {
+        // Bypass React's value tracker so the change is seen as user input.
+        let proto: object | null = Object.getPrototypeOf(search);
+        let setter: ((v: string) => void) | undefined;
+        while (proto && !setter) {
+          setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+          proto = Object.getPrototypeOf(proto);
+        }
+        setter?.call(search, value);
+        search.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+      });
+    };
+    await type("MAP");
+    expect(names()).toEqual(["map.jpg"]);
+    expect(container.querySelector(".resources__count")?.textContent).toBe("1 of 2 images");
+    await type("art cover");
+    expect(container.textContent).toContain("No images match your search.");
+    await type("");
+    expect(names()).toEqual(["cover.png", "map.jpg"]);
+
+    // A file dragged over the panel shows the drop overlay; non-images are skipped.
+    expect(dragHandler).not.toBeNull();
+    await act(async () => dragHandler!({ payload: { type: "over", position: { x: 0, y: 0 } } }));
+    expect(container.querySelector(".resources__drop-overlay")).not.toBeNull();
+    await act(async () =>
+      dragHandler!({ payload: { type: "drop", position: { x: 0, y: 0 }, paths: ["/tmp/New Photo.png", "/tmp/notes.txt"] } }),
+    );
+    await flush();
+    expect(container.querySelector(".resources__drop-overlay")).toBeNull();
+    expect(names()).toContain("new-photo.png");
+    expect(container.textContent).toContain("Image added.");
+
+    await act(async () =>
+      dragHandler!({ payload: { type: "drop", position: { x: 0, y: 0 }, paths: ["/tmp/notes.txt"] } }),
+    );
+    expect(container.textContent).toContain("Only PNG, JPEG, GIF, WebP, AVIF or BMP images can be added.");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+  expect(dragHandler).toBeNull();
 }, 10_000);
 
 test("an empty library shows one Add action and flags images KFX drops", async () => {

@@ -15,6 +15,7 @@ import type {
   ProjectSummary,
   TranslationSkillSummary,
 } from "../../types/project";
+import { PublishOriginalPanel } from "../sagarnet/PublishOriginalDialog";
 import { UploadAllPanel } from "../sagarnet/UploadAllPanel";
 import {
   chaptersInRange,
@@ -63,6 +64,11 @@ export function BookSettingsDialog({
   const now = useNow(thisBatchActive);
   const [untranslated, setUntranslated] = useState<number | null>(null);
   const [untranslatedList, setUntranslatedList] = useState<ChapterSummary[]>([]);
+  const [allChapters, setAllChapters] = useState<ChapterSummary[] | null>(null);
+  /** True while an own-book publish runs in the Upload all tab. */
+  const [publishing, setPublishing] = useState(false);
+  const ownBook = project.kind === "original";
+  const closeBlocked = saving || readingCover || publishing;
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
   const [batchConsent, setBatchConsent] = useState(false);
@@ -83,12 +89,14 @@ export function BookSettingsDialog({
     listChapters(project.id)
       .then((chapters) => {
         if (disposed) return;
+        setAllChapters(chapters);
         const list = untranslatedChapters(chapters);
         setUntranslatedList(list);
         setUntranslated(list.length);
       })
       .catch(() => {
         if (!disposed) {
+          setAllChapters([]);
           setUntranslated(null);
           setUntranslatedList([]);
         }
@@ -149,7 +157,7 @@ export function BookSettingsDialog({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.stopPropagation();
-        if (!saving && !readingCover) onClose();
+        if (!closeBlocked) onClose();
       }
       if (event.key !== "Tab") return;
       const controls = Array.from(
@@ -172,9 +180,9 @@ export function BookSettingsDialog({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose, saving, readingCover]);
+  }, [onClose, closeBlocked]);
   async function save() {
-    if (!settings || saving) return;
+    if (!settings || closeBlocked) return;
     setSaving(true);
     setError(null);
     try {
@@ -296,7 +304,7 @@ export function BookSettingsDialog({
             className="icon-button"
             aria-label={t("Close book settings")}
             title={t("Close")}
-            disabled={saving || readingCover}
+            disabled={closeBlocked}
             onClick={onClose}
           >
             <Icon name="close" />
@@ -308,6 +316,8 @@ export function BookSettingsDialog({
           aria-label={t("Book settings sections")}
           onKeyDown={(event) => {
             if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            // Leaving the tab would hide an own-book publish that is running.
+            if (publishing) return;
             event.preventDefault();
             const step = event.key === "ArrowRight" ? 1 : TABS.length - 1;
             const next = TABS[(TABS.indexOf(tab) + step) % TABS.length];
@@ -319,6 +329,7 @@ export function BookSettingsDialog({
             type="button"
             className="tab"
             role="tab"
+            disabled={publishing && tab !== "metadata"}
             id="book-settings-tab-metadata"
             aria-selected={tab === "metadata"}
             aria-controls="book-settings-panel-metadata"
@@ -332,6 +343,7 @@ export function BookSettingsDialog({
             type="button"
             className="tab"
             role="tab"
+            disabled={publishing && tab !== "instructions"}
             id="book-settings-tab-instructions"
             aria-selected={tab === "instructions"}
             aria-controls="book-settings-panel-instructions"
@@ -345,6 +357,7 @@ export function BookSettingsDialog({
             type="button"
             className="tab"
             role="tab"
+            disabled={publishing && tab !== "batch"}
             id="book-settings-tab-batch"
             aria-selected={tab === "batch"}
             aria-controls="book-settings-panel-batch"
@@ -358,6 +371,7 @@ export function BookSettingsDialog({
             type="button"
             className="tab"
             role="tab"
+            disabled={publishing && tab !== "upload"}
             id="book-settings-tab-upload"
             aria-selected={tab === "upload"}
             aria-controls="book-settings-panel-upload"
@@ -529,6 +543,17 @@ export function BookSettingsDialog({
                     </p>
                   </details>
                 </div>
+              ) : tab === "upload" && ownBook ? (
+                allChapters ? (
+                  <PublishOriginalPanel
+                    project={project}
+                    chapters={allChapters}
+                    onFlush={onFlush}
+                    onBusyChange={setPublishing}
+                  />
+                ) : (
+                  <StatusNotice kind="loading">{t("Reading chapters…")}</StatusNotice>
+                )
               ) : tab === "upload" ? (
                 <UploadAllPanel
                   project={project}
@@ -797,7 +822,7 @@ export function BookSettingsDialog({
                   <button
                     type="button"
                     className="btn"
-                    disabled={saving || readingCover}
+                    disabled={closeBlocked}
                     onClick={onClose}
                   >
                     <Icon name="close" />
@@ -806,7 +831,7 @@ export function BookSettingsDialog({
                   <button
                     type="submit"
                     className="btn btn--primary"
-                    disabled={saving || readingCover}
+                    disabled={closeBlocked}
                   >
                     <Icon name="save" />
                     {saving ? t("Saving…") : t("Save")}

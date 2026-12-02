@@ -54,7 +54,10 @@ const skills: TranslationSkillSummary[] = [
 let settingsOverride: Partial<BookSettings> = {};
 const saved: BookSettings[] = [];
 let failSave = true;
+// Other Tauri modules import helpers from core, so keep its real exports.
+const realCore = await import("@tauri-apps/api/core");
 mock.module("@tauri-apps/api/core", () => ({
+  ...realCore,
   convertFileSrc: (path: string) => path,
   invoke: async (command: string, args?: Record<string, unknown>) => {
     if (command === "get_book_settings") return { ...original, ...settingsOverride };

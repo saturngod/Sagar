@@ -1698,6 +1698,30 @@ button {
   padding: 0;
   background: transparent;
 }
+/* Code block tokens (Rich text decorations and Markdown fences) change
+   color only, so the Markdown overlay stays aligned with its textarea. */
+:is(.chapter-editor pre, .markdown-syntax)
+:is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag) {
+  color: var(--color-accent);
+}
+:is(.chapter-editor pre, .markdown-syntax)
+  :is(.hljs-string, .hljs-regexp, .hljs-addition) {
+  color: var(--color-success);
+}
+:is(.chapter-editor pre, .markdown-syntax)
+  :is(.hljs-number, .hljs-literal, .hljs-symbol, .hljs-variable.language_, .hljs-attr) {
+  color: var(--color-warning);
+}
+:is(.chapter-editor pre, .markdown-syntax)
+  :is(.hljs-title, .hljs-type, .hljs-built_in, .hljs-class, .hljs-params .hljs-type) {
+  color: var(--color-info);
+}
+:is(.chapter-editor pre, .markdown-syntax) .hljs-deletion {
+  color: var(--color-error);
+}
+:is(.chapter-editor pre, .markdown-syntax) :is(.hljs-comment, .hljs-quote, .hljs-meta) {
+  color: var(--color-text-muted);
+}
 .book-protected-content {
   margin: var(--space-3) 0;
   padding: var(--space-3);
@@ -5491,9 +5515,63 @@ button {
   font-size: var(--text-xs);
 }
 .resources {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  /* Fill the panel so the whole tab is a drop target. */
+  min-height: 100%;
+}
+.resources__search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: var(--border-subtle);
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  background: var(--color-bg);
+}
+.resources__search:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -1px;
+}
+.resources__search input {
+  min-width: 0;
+  width: 100%;
+  padding: 8px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12px;
+}
+.resources__no-match {
+  margin: var(--space-3) 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+.resources__drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border: 2px dashed var(--color-accent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-bg) 88%, var(--color-accent));
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.resources__drop-overlay .icon {
+  color: var(--color-accent);
 }
 .resources__toolbar {
   display: flex;
@@ -5710,4 +5788,9 @@ button {
 .publish-original__failures {
   margin: var(--space-2) 0 0;
   padding-left: var(--space-4);
+}
+
+/* Own-book publishing inside Book Settings → Upload all. */
+.publish-original--embedded {
+  padding: 0;
 }
