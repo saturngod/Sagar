@@ -69,8 +69,19 @@ export function LanguageField({
       .includes(query.normalize("NFC").trim().toLowerCase()),
   );
   const active = filtered[Math.min(highlight, Math.max(0, filtered.length - 1))];
-  const selectedLabel =
-    choices.find((item) => item.value === (custom ? "custom" : value))?.label ?? "";
+  const selectedValue = custom ? "custom" : value;
+  const selectedLabel = choices.find((item) => item.value === selectedValue)?.label ?? "";
+  /** Opens the full list with the current language highlighted and in view. */
+  function openList() {
+    setOpen(true);
+    setQuery("");
+    setHighlight(
+      Math.max(
+        0,
+        choices.findIndex((item) => item.value === selectedValue),
+      ),
+    );
+  }
   useEffect(() => {
     if (open && active)
       document
@@ -92,7 +103,8 @@ export function LanguageField({
           role="combobox"
           autoComplete="off"
           value={open ? query : selectedLabel}
-          placeholder={t("Search languages…")}
+          // While searching, keep the current choice visible until the user types.
+          placeholder={open && selectedLabel ? selectedLabel : t("Search languages…")}
           disabled={disabled}
           aria-expanded={open && !disabled}
           aria-controls={`${id}-list`}
@@ -102,17 +114,9 @@ export function LanguageField({
           }
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-error` : undefined}
-          onFocus={() => {
-            setOpen(true);
-            setQuery("");
-            setHighlight(0);
-          }}
+          onFocus={openList}
           onClick={() => {
-            if (!open) {
-              setOpen(true);
-              setQuery("");
-              setHighlight(0);
-            }
+            if (!open) openList();
           }}
           onBlur={() => {
             setOpen(false);
@@ -132,11 +136,8 @@ export function LanguageField({
               setQuery("");
             } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
-              if (!open) {
-                setOpen(true);
-                setQuery("");
-                setHighlight(0);
-              } else
+              if (!open) openList();
+              else
                 setHighlight((current) =>
                   Math.max(
                     0,
@@ -166,16 +167,14 @@ export function LanguageField({
                 tabIndex={-1}
                 id={`${id}-option-${item.value || "unknown"}`}
                 key={item.value}
-                aria-selected={item.value === (custom ? "custom" : value)}
+                aria-selected={item.value === selectedValue}
                 className={`chapter-picker__option${item === active ? " chapter-picker__option--active" : ""}`}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(item.value)}
               >
                 <Icon name="languages" size={16} />
                 <span>{item.label}</span>
-                {item.value === (custom ? "custom" : value) ? (
-                  <Icon name="check" size={16} />
-                ) : null}
+                {item.value === selectedValue ? <Icon name="check" size={16} /> : null}
               </button>
             ))}
             {!filtered.length ? <p role="status">{t("No matching languages")}</p> : null}

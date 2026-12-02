@@ -24,6 +24,7 @@ import {
   useNow,
 } from "../translator/aiBatch";
 import { batchProgress, batchStateLabel } from "../translator/BatchTranslationBar";
+import { LanguageField } from "./LanguageDialog";
 import { TranslationSkillPicker } from "./TranslationSkillPicker";
 
 type BookSettingsTab = "metadata" | "instructions" | "batch" | "upload";
@@ -156,6 +157,12 @@ export function BookSettingsDialog({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        // Let an open language dropdown close itself before the dialog does.
+        if (
+          event.target instanceof Element &&
+          event.target.matches('[role="combobox"][aria-expanded="true"]')
+        )
+          return;
         event.stopPropagation();
         if (!closeBlocked) onClose();
       }
@@ -487,21 +494,33 @@ export function BookSettingsDialog({
                       [
                         ["author", "Primary author"],
                         ["publisher", "Publisher"],
-                        ["sourceLanguage", "Original language"],
-                        ["targetLanguage", "Translation language"],
                       ] as const
                     ).map(([key, label]) => (
                       <label className="form-field" key={key}>
                         <span>{t(label)}</span>
                         <input
                           value={settings[key]}
-                          required={key === "targetLanguage"}
-                          maxLength={key.includes("Language") ? 64 : 1024}
+                          maxLength={1024}
                           disabled={saving || readingCover}
                           onChange={(event) => update(key, event.target.value)}
                         />
                       </label>
                     ))}
+                    <LanguageField
+                      id="book-settings-source-language"
+                      label={t("Original language")}
+                      value={settings.sourceLanguage}
+                      optional
+                      disabled={saving || readingCover}
+                      onChange={(next) => update("sourceLanguage", next)}
+                    />
+                    <LanguageField
+                      id="book-settings-target-language"
+                      label={t("Translation language")}
+                      value={settings.targetLanguage}
+                      disabled={saving || readingCover}
+                      onChange={(next) => update("targetLanguage", next)}
+                    />
                   </div>
                   <details
                     className="settings-help book-settings__description"

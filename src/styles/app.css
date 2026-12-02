@@ -3504,6 +3504,13 @@ button {
   position: relative;
   min-width: 0;
 }
+/* Fill the field's column in any layout (grid, dialog, form). */
+.form-field .language-picker input,
+.form-field .language-picker ~ input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
 .language-picker__options {
   position: absolute;
   z-index: 20;
@@ -3522,7 +3529,7 @@ button {
   text-align: start;
   justify-content: flex-start;
 }
-.language-dialog .language-picker__options p {
+.language-picker .language-picker__options p {
   padding: var(--space-2);
   margin: 0;
 }
