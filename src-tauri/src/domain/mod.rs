@@ -7,10 +7,11 @@ mod chapter;
 mod project;
 
 pub use ai::{
-    AiHtmlFixEvent, AiHtmlFixStart, AiProviderList, AiTranslationEvent, AiTranslationStart,
-    CliCheckResult, CliProviderId, CliProviderStatus, CustomProviderSummary, CustomTestResult,
-    DEFAULT_OUTPUT_CAP, DetectedLimits, ProviderLimits, TranslationModel, TranslationModelList,
-    TranslationSelection,
+    AiHtmlFixEvent, AiHtmlFixStart, AiProviderList, AiRunPlan, AiTranslationEvent,
+    AiTranslationStart, CliCheckResult, CliProviderId, CliProviderStatus, CustomProviderSummary,
+    CustomTestResult, DEFAULT_OUTPUT_CAP, DetectedLimits, FormattingLoss, KNOWN_MODELS, KnownModel,
+    PROMPT_STYLE_GENERAL, PROMPT_STYLE_TRANSLATION_MODEL, ProviderLimits, TranslationModel,
+    TranslationModelList, TranslationSelection, known_model,
 };
 pub use chapter::{
     BlockView, ChapterContent, ChapterDocument, ChapterImage, ChapterReview, ExportOutcome,

@@ -558,3 +558,424 @@ no error). Steps 4 and 5 can be built in parallel after Step 3.
    always leave it for manual translation? Text-node pieces can break
    Burmese word order around inline formatting.
 4. Is the 35% guidance cap and 400-token minimum right? Tune after Step 0.
+
+---
+
+# Plan: translation-model mode (Hy-MT3 and similar)
+
+Status: plan only (2026-12-05). Builds on Steps 1–7 above.
+
+## Why
+
+Hy-MT3 ([model card](https://huggingface.co/tencent/Hy-MT3-1.8B)) is a small
+model trained only for translation. It connects to Sagar today as an
+OpenAI-compatible provider, but Sagar's prompt is written for large chat
+models. The model card and tests on a local llama.cpp server show:
+
+| Finding | Evidence |
+|---|---|
+| Short, single-purpose prompts work; long ones do not | Model card templates are one or two sentences; there is no default system prompt |
+| Any guidance placed **before** the instruction makes it drop inline formatting | 10 paragraphs with `<em>`: short instruction 10/10 kept (system or user message, twice each); one glossary line before it 0/10; Sagar's full prompt 0 |
+| Sampling settings do not change this | Card values (0.7 / 0.6 / 20 / 1.05) and server defaults gave the same results |
+| Real context is 8,192, not what the server reports | Card: `max_context: 8192`; llama.cpp `/props` reports 262,144 from the GGUF file |
+| One answer should stay under 4,096 tokens | Card `max_tokens: 4096`; 20 paragraphs hit `length` at 4,096; Burmese costs about 5× the English tokens |
+| Glossary, style and context have their own formats | Card: `X translates to Y` lines; a short style phrase; a background-text block |
+| Language names, not codes | Card: use full names ("Burmese"); Sagar currently sends "Burmese (my)" |
+
+## Goal
+
+A per-provider **Prompt style** setting. In **Translation model** mode, Sagar
+sends a short prompt in the model's own format, in parts small enough for
+its window and answer size, with only the guidance it can use, and tells the
+user what was left out. **General AI model** (today's behaviour) stays the
+default and is unchanged.
+
+## T0 — Prompt tests (no product code)
+
+Extend the scratch scripts used for Step 0. Each case runs twice on the user's
+server with paragraphs that contain `<em>`, `<strong>`, `<a href>`, `id`,
+`class`, a heading, a list and an image.
+
+1. **Glossary placement:** before the instruction (known bad), after the
+   instruction but before the text, after the text, in the system message.
+2. **Style phrase:** the card's style template with "literary, formal"
+   versus none: are tags still kept?
+3. **Context block:** the previous source paragraph as background text,
+   versus none: are tags kept, and is the background text ever translated
+   into the answer?
+4. **Part size:** 8, 12, 16 and 20 paragraphs: finish reason, output tokens,
+   all paragraphs present, inline tags kept.
+5. **Markup coverage:** which elements and attributes survive (links,
+   images, `epub:type`, nested lists, tables).
+
+**Done when:** each question has a recorded answer in this doc, giving the
+exact prompt layout and the safe part size.
+
+### T0 results (2026-12-05) — done
+
+Setup: `tencent/Hy-MT3-1.8B-GGUF:Q8_0` on llama.cpp, the card's sampling
+settings (0.7 / 0.6 / 20 / 1.05), `max_tokens` 4,096, two runs per case.
+Two samples: **A**, 10 plain paragraphs, each with `<em>` and the name
+"Mya"; **B**, 10 mixed blocks (heading, paragraphs, list, blockquote, note
+reference, image, link, `span class`), 34 structure markers and 11 `id`s.
+Scripts: `t0.py` in the session scratchpad (not in the repo).
+
+**1. Glossary placement.** The glossary breaks tags only when it comes before
+the instruction **and** its term appears in many paragraphs. The model
+follows a glossary line only when it comes first, so no glossary *line* is
+both followed and safe:
+
+| Layout (sample A, term "Mya → မြ" in every paragraph) | `<em>` kept | Term used |
+|---|---|---|
+| Short instruction only | 10/10, 10/10 | — (left "Mya") |
+| Card layout: glossary first | 0/10, 0/10 | yes |
+| Card layout with the card's own instruction | 0/10, 0/10 | yes |
+| Glossary in the system message | 0/10, 0/10 | made up "မြမ်" or ignored |
+| Glossary after the text | 10/10, 10/10 | no ("မီယာ") |
+| Glossary after the text, "use these exactly" | 0/10, 10/10 | no |
+| Term inside the instruction sentence | 10/10, 10/10 | 1 of 2 runs ("မြီယာ") |
+| Glossary first, term not in the text | 10/10, 10/10 | — |
+| **Term replaced in the source text before sending** | **10/10, 10/10** | **yes, both runs** |
+
+On sample B, a glossary placed between the instruction and the text was
+copied into the answer ("ကြာဂိုဏ်း = Order of the Lotus"). The card's
+"Personalization" layout (text first, tasks after) kept the fewest tags
+(26–28 of 34).
+
+**2. Style phrase.** It doesn't change tag keeping in any position (30–33 of
+34, the same as no style), and **the model ignores it on XHTML**: asking for
+"casual spoken Burmese" still gave formal written endings (12–13 "သည်"
+against 1 "တယ်", the same as no style).
+
+**3. Background (context) block.** The card's layout, with background text
+first, once copied the background paragraph, untranslated, into the answer.
+After the text or in the system message it did no harm, but no benefit was
+measured. Not worth sending.
+
+**4. Part size** (sample A paragraphs, about 54 source tokens each, short
+prompt):
+
+| Paragraphs | Source tokens | Output tokens | Finish | All paragraphs and tags |
+|---|---|---|---|---|
+| 8 | 433 | 1,908–1,976 | stop | yes |
+| 12 | 650 | 2,699–2,912 | stop | yes |
+| 16 | 867 | 3,693–3,770 | stop | yes (92% of the limit) |
+| 20 | 1,084 | 4,096 | **length** | no, cut off at paragraph 18–19 |
+
+English → Burmese output is **4.2–4.6×** the source tokens with this short
+prompt. Safe input per request: 4,096 × 0.85 / 4.6 ≈ **750 source tokens**,
+about 13 average paragraphs.
+
+**5. Markup coverage.** Kept in every run: `id`s, `class`, headings, lists
+(including nested `ol`), `blockquote`, `table` / `caption` / `th` / `td`,
+`ruby` / `rt`, `abbr`, `br/`, `img` with `src`, note references with
+`epub:type`, `href`s with fragments, and self-closing page-break `span`s.
+`title` and `alt` values were translated (correct). Watch for: the ruby
+base was translated while `rt` stayed English.
+**Lost in every layout:** `em` / `strong` around a single word in a heading,
+list item or quote (1–3 of 9 per run in sample B). The Burmese word merges
+with the next one and the tag goes. No prompt fixed this, so the T7 loss
+check is needed whatever the prompt.
+
+**6. Card's "Structured Data" instruction against the short one.** No
+better (31–33 of 34 against 31–33). Use the short instruction.
+
+**Decisions for the steps below:**
+- Prompt: short instruction, then the XHTML, in one user message. Nothing
+  else is sent.
+- Glossary: replace terms in the source **text nodes** before sending
+  (T3 rewritten). No glossary lines.
+- Style and skills: not sent in this mode; the dialog says so (T4 reduced).
+- Background block: not sent (T5 changed).
+- Part budget: 750 source tokens for a 4,096 answer (T5).
+- T7 (loss check) is required, not optional.
+
+## T1 — Prompt style setting (migration 20)
+
+- Add `prompt_style TEXT NOT NULL DEFAULT 'general'` to
+  `ai_custom_providers` (`general` | `translation_model`).
+- Provider form: a **Prompt style** select with a one-line explanation of
+  each option. Shown for the OpenAI-compatible format only.
+- **Known translation models** (a small list in `ai_limits.rs`, matched on
+  the model ID, starting with `hy-mt`): when such a model is saved or
+  detected, suggest Translation model mode and set the known limits
+  (context 8,192, output 4,096, source `catalog`).
+- Limits: when the catalog value is smaller than the detected value, use
+  the catalog value (the server reports the file's maximum, not what the
+  model was trained to handle well). Show "8,192 tokens · known limit for
+  Hy-MT3 (server reports 262,144)".
+- Tests: migration keeps existing providers on `general`; catalog matching;
+  `ProviderLimits::resolve` takes the smaller of catalog and detected.
+
+**Status (2026-12-05): implemented.**
+- Migration 20 adds `prompt_style` (CHECK `general` | `translation_model`).
+  Saving `translation_model` with another format fails with
+  `invalid_prompt_style`.
+- `KNOWN_MODELS` in `domain/ai.rs`: Hy-MT (`hy-mt`, `hunyuan-mt`) →
+  8,192 / 4,096. `list_known_ai_models` gives the list to the form, so the
+  match rule stays in one place.
+- `ProviderLimits::resolve` takes the known model: user value, then the
+  smaller of detected runtime and known limit, then the known limit, then
+  the old order. New fields `effective_source: "catalog"` and `known_model`.
+- Form: **Prompt style** select (OpenAI-compatible only) with a hint for
+  each choice. For a new provider it follows the model ID until the user
+  picks a style; when editing, a known translation model on General shows a
+  recommendation. Detail rows show the style and "8,192 tokens · known
+  limit for Hy-MT (server reports 262,144)".
+- The setting is saved but **has no effect on prompts until T2**.
+
+## T2 — Short prompt builder
+
+New `build_translation_model_request` in `ai_translate.rs`, used only in
+Translation model mode, chosen in one place so every caller (chapter
+translation, continuation, Retry) gets the same prompt:
+
+- Instruction (tested in T0): "Translate the following XHTML from
+  {source name} into {target name}. Keep every tag and attribute exactly.
+  Output only the translated XHTML."
+- Then the part's XHTML (glossary terms already replaced, T3), in the same
+  user message. No system message, glossary lines, style or background
+  block (T0 results 1–3).
+- Book content stays in the input, never in the instructions (current rule).
+- `prompt_language` gets a plain-name variant ("Burmese", not "Burmese (my)").
+- Tests: the built prompt for a sample part (snapshot test); no guidance
+  appears before the instruction; book text never appears in instructions.
+
+**Status (2026-12-05): implemented.**
+- `build_translation_model_request` sends the T0 instruction and the XHTML
+  as one user message; `instructions` is empty, and the OpenAI-compatible
+  request then has no system message.
+- `ChapterPrompt` (in `ai_translate.rs`) builds every chapter request of a
+  run (first request, automatic continuation, Retry) from the provider's
+  prompt style.
+- `plain_language` gives the English name only ("Shan", not "Shan ·
+  ရှမ်း"), and `my` → "Burmese", as in the Hy-MT language list.
+- In this mode book-wide and current-run instructions and skills are not
+  sent yet; glossary terms come with T3.
+- Not changed: selection translation (it sends JSON with context, a
+  different prompt; open question 1), Improve and Fix HTML.
+- Whole chapters are still sent in one request, with automatic
+  continuation; part sizing is T5.
+- Live check (Hy-MT3 1.8B Q8_0, 60 paragraphs each with `<em>`, opt-in
+  `live_chapter_translation_reaches_the_end` with
+  `SAGAR_LIVE_PROMPT_STYLE`):
+
+  | Prompt style | Paragraphs | `<em>` kept | Rounds | Time |
+  |---|---|---|---|---|
+  | Translation model | 60 / 60 | **60 / 60** | 2 (stopped at 34) | 365 s |
+  | General AI model | 60 / 60 | 26 / 60 | 2 (stopped at 34) | 354 s |
+
+## T3 — Glossary from book instructions
+
+- Parse book-wide and current-run instructions line by line for term pairs:
+  `X → Y`, `X -> Y`, `X = Y`, `X: Y`, `X - Y`, `X translates to Y`.
+- **Changed by T0:** glossary lines are either ignored or make the model
+  drop tags. Instead, Rust replaces each source term with its target term
+  in the part's **text nodes** before sending (namespace-aware XML,
+  never inside tags or attribute values other than `title` / `alt`).
+  Longest term first, whole-word for Latin script, case-insensitive for
+  Latin script, exact otherwise.
+- The replacement is only in the request. The stored source, the snapshot
+  and the left pane are never changed (source immutability).
+- Lines that are not term pairs are not sent in this mode. The dialog says
+  so (T6).
+- Tests: each pair format; replacement only in text nodes; longest match
+  first; "Mya" doesn't match "Myanmar"; Burmese and Chinese terms; source
+  snapshot unchanged.
+
+**Status (2026-12-05): implemented** in `services/glossary.rs`.
+- Pair formats: `X → Y` (also `->`, `=>`, `⇒`), `X translates to Y`, and,
+  only when the two sides are in different scripts (so "Tone: formal" and
+  "Use formal prose for dialogue." are not terms): `X = Y`, `X: Y`,
+  `X - Y`, `Use Y for X`, `Translate X as Y`. List markers and quotes are
+  stripped; current-run pairs replace book-wide pairs for the same term.
+- Replacement copies every byte except text nodes, and skips `script`,
+  `style`, comments, attributes and entities. If the markup can't be read,
+  the text is sent unchanged. `title` and `alt` values are not replaced
+  (rare; the model translates them).
+- `ChapterPrompt::new` parses the terms once per run; every request of the
+  run (continuation and Retry included) applies them. A status line says
+  how many terms are used and that other instructions and skills are not
+  sent.
+- Live check (60 paragraphs, `Mya → မြ`): 60 / 60 paragraphs, 60 / 60
+  `<em>`, the name written မြ in all 60 and never left in English (without
+  the glossary the model wrote "မီယာ" or kept "Mya").
+
+## T4 — Style phrase
+
+**Changed by T0:** Hy-MT3 1.8B ignores a style phrase on XHTML, so this step
+is **deferred**. In this mode skills and style are not sent, and the dialog
+says so. Keep the design below for a later model that follows style.
+
+- Skills get an optional frontmatter key `sagar-style`: a phrase of at most
+  80 characters, such as "natural literary prose" or "wuxia: classical,
+  martial tone". Add it to the built-in skills.
+- Current-run instructions of at most 120 characters that are not term
+  pairs are added to the style phrase. Longer text is not sent, and the
+  dialog says so.
+- Full skill bodies are never sent in this mode.
+- Tests: frontmatter parsing and length limit; skills without the key send
+  no style.
+
+## T5 — Parts sized for the model
+
+Uses plan Steps 3 and 5 (budget planner, element-boundary splitter):
+
+```
+input_max = min( output_limit / expansion,
+                 (window − prompt) / (1 + expansion) )
+```
+
+For Hy-MT3 to Burmese (T0 result 4): expansion 4.6, 15% headroom →
+4,096 × 0.85 / 4.6 ≈ **750 source tokens** per request. A single block
+larger than that is sent alone; continuation handles the rest.
+
+- Count tokens with llama.cpp `/tokenize` when available.
+- Run parts in order (Step 7), keeping automatic continuation inside a part
+  as a safety net.
+- No background block (T0 result 3).
+- Tests: a 60-paragraph fixture splits into parts under the budget; a mock
+  server rejects any request over 8,192 tokens; the joined proposal has
+  every paragraph.
+
+**Status (2026-12-06): implemented for the Translation model style.**
+- `part_budget(context, output, target)` = min(output × 0.85 / expansion,
+  (context − 100) / (1 + expansion)), at least 200. Expansion 4.6 for
+  Myanmar-script targets (measured), 2.0 for others (not measured yet).
+  Hy-MT3 → Burmese: 756 source tokens.
+- `estimate_tokens` counts 4 ASCII characters and 1 / 1.2 other characters
+  per token (no `/tokenize` call: it works offline and for every server,
+  and errs on the small side).
+- `first_part` cuts before a top-level element, so every part is whole
+  XHTML and the parts join back to the exact source. A single element
+  larger than the budget goes alone; a chapter wrapped in one `<div>` is
+  still sent whole (continuation then takes over).
+- The run loop needed no new path: each request now holds the next part
+  instead of all that remains, and the existing continuation step sends
+  the next part. Status says "Translated 15 of 60 sections. Sending the
+  next part…" for a planned part and keeps "The model stopped…" for an
+  early stop. Retry splits what remains in the same way.
+  `MAX_CONTINUE_ROUNDS` is now 1,024 (one round per part).
+- General AI model providers are not split yet; their long prompt needs
+  the budget planner of Step 3.
+- Live check (Hy-MT3, model ID set so the 8,192 / 4,096 limits apply, 60
+  paragraphs, glossary `Mya → မြ`): 4 parts of 15, no early stop, 60 / 60
+  paragraphs, 60 / 60 `<em>`, 60 / 60 glossary names, 268 s (one request
+  with continuation took 350–365 s).
+
+## T6 — Translation dialog
+
+Before the run:
+
+> Translation model mode · about 4 parts · Glossary terms used in this
+> chapter: 12. Not sent: other book instructions, skills and style (this
+> model doesn't follow them).
+
+- After the run, a loss check (T7) result appears if formatting was lost.
+- Follows `Design.md`: icon plus label, readable states in light and dark.
+
+**Status (2026-12-06): done.** A new command, `plan_ai_translation`, reads the
+chapter, the provider and the run instructions; it sends nothing and saves
+nothing. It returns an `AiRunPlan`: the prompt style, the number of parts
+(the same `first_part` split the run uses), the section count, the glossary
+terms read and those found in this chapter, and whether other instruction
+lines or skills will be left out. In Whole chapter mode the dialog's
+summary row shows, for the Translation model style, "Translation model ·
+about 4 parts · glossary terms in this chapter: 12 of 15" and "Not sent:
+instructions other than glossary terms, skills (translation models don’t
+follow them)." The row updates 400 ms after the run instructions change.
+The General style shows nothing new (one request, everything sent); its
+plan belongs to Step 8. Errors are left to Generate. The loss warning after
+the run is T7. Tests: `run_plan_counts_parts_terms_and_what_is_not_sent`,
+`other_lines_and_used_terms_are_counted`. Not verified in the running app:
+the user's only provider uses the General style, so the row would be empty.
+
+## T7 — Formatting-loss check and Retry
+
+- After a run in any mode, compare inline elements (`em`, `strong`, `a`,
+  `sup`, `sub`, `span`, `ruby`) per paragraph between source and proposal.
+  If any are missing, show "Italics or links were lost in N paragraphs" with
+  the paragraph list before the user accepts. This applies the "loss-aware
+  editing" rule in `AGENTS.md`; today the loss is silent.
+- Retry in Translation model mode uses `section_parts` (tag-position
+  matching), so a run where the model dropped `<em>` continues instead of
+  restarting.
+- Tests: the loss check counts per paragraph; Retry continues after
+  dropped `<em>`.
+
+**Status (2026-12-06): done.** `formatting_loss` in `ai_translate.rs`
+compares `em strong i b u s small code a sup sub span ruby abbr img` per
+top-level section (matched by position) between what was sent (the chapter,
+or the Improve base) and the proposal, and adds `formattingLoss` (up to 20
+section numbers, the count, the total and the element kinds) to the done
+event. The dialog shows "Formatting was lost in N of M sections (…)"
+above the proposal, and a proposal with a loss is never inserted or applied
+on its own (empty-draft auto-insert, Improve auto-apply and background
+insert all skip it). Retry in Translation model mode uses `section_parts`,
+so a previous output that dropped `<em>` continues. Tests: loss counting,
+no loss, Improve base, and `retry_keeps_sections_that_lost_italics_and_reports_the_loss`.
+Not verified in the running app: the warning text itself (the test
+chapter had no inline formatting to lose), dark theme and minimum size.
+
+## T8 — Checks
+
+- `cargo fmt --check`, `cargo test`, `bun run lint`, `bun run build`.
+- Live opt-in test on the user's server: a 60-paragraph chapter in
+  Translation model mode finishes with every paragraph, and inline tags are
+  kept at the rate T0 measured.
+- In the app: provider form, catalog suggestion, dialog summary, loss
+  warning, light and dark.
+
+**Status (2026-12-06): done, except dark theme and the minimum window
+size.** Checks: `cargo fmt --check`, `cargo test` (350 library tests and
+the integration tests), `bun run lint` (4 warnings that were already
+there), `tsc` and `bun run build` pass. Live: 60 / 60 paragraphs and
+60 / 60 `<em>` in 4 parts (T5). In the app, run against a copy of the
+user's data folder so the real library was never touched:
+- Provider form: typing the Hy-MT3 model ID switched Prompt style to
+  Translation model; the saved row shows "8,192 tokens · known limit for
+  Hy-MT (server reports 262,144)" and 4,096 output.
+- Dialog summary: "Translation model · one request · glossary terms in
+  this chapter: 3 of 3" on a short chapter, "about 6 parts · 1 of 3" on a
+  65-section chapter, and the "Not sent: instructions other than glossary
+  terms…" line after a non-term run instruction.
+- Loss warning: the 6-part run (about 11 minutes) ended with "Formatting
+  was lost in 1 of 66 sections (other formatting): 50." and the proposal
+  waited for Insert.
+Fixed during the check: part progress ("Translated 15 of 66 sections…")
+only appeared inside the collapsed API request details; it now shows under
+the running notice. `span` losses now read "styled text" rather than
+"other formatting" (this EPUB marks italics as `span class="italic"`). The
+elapsed time read "2selapsed"; a space was missing in both AI dialogs.
+Not verified: dark theme and the minimum window size (the theme menu can't
+be opened while the app is in the background); the window used was about
+900 pt wide and nothing was clipped.
+
+## Order
+
+| Step | Depends on | Size |
+|---|---|---|
+| T0 Prompt tests | — | **done** |
+| T1 Prompt style setting | — | **done** |
+| T2 Short prompt builder | T0, T1 | **done** |
+| T3 Glossary by term replacement | T2 | **done** |
+| T4 Style phrase | — | deferred (model ignores it) |
+| T5 Parts | T2, plan Steps 3 and 5 | **done** (Translation model style) |
+| T6 Dialog | T3, T5 | **done** |
+| T7 Loss check and Retry | — (useful in every mode) | **done** |
+| T8 Checks | all | **done** (dark theme and minimum size not checked) |
+
+T1 + T2 alone (with the 8,192 window entered by hand) fix most dropped
+formatting: Sagar's full prompt keeps 0 of 10 italics, the short prompt
+10 of 10 on plain paragraphs. Single-word italics in headings, lists and
+quotes are still lost now and then whatever the prompt, so T7 should
+follow soon after.
+
+## Open questions
+
+1. Should Translation model mode also apply to selection translation and
+   chat, or only chapter translation and Fix HTML?
+2. Is dropping non-glossary book instructions acceptable in this mode, or
+   should the user be able to force them in (knowing formatting may be lost)?
+3. Should the known-model list ship in the app, or should the user mark a
+   provider as a translation model themselves (simpler, no list to maintain)?

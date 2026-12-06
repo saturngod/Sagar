@@ -378,8 +378,7 @@ export function AiFixHtmlDialog({
             {running ? (
               <StatusNotice kind="loading">
                 {t("Repairing… (")}
-                {formatDuration(elapsed)}
-                {t("elapsed — this can take up to 30 minutes)")}
+                {formatDuration(elapsed)} {t("elapsed — this can take up to 30 minutes)")}
               </StatusNotice>
             ) : null}
             {running && stalledSecs >= STALL_WARNING_AFTER_SECS ? (

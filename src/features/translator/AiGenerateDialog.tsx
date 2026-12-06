@@ -9,6 +9,7 @@ import {
   cancelAiTranslation,
   getTranslationSelection,
   listAiProviders,
+  planAiTranslation,
   startAiTranslation,
 } from "../../lib/tauri/ai";
 import {
@@ -19,7 +20,9 @@ import {
 import { CommandError } from "../../lib/tauri/errors";
 import type {
   AiProviderList,
+  AiRunPlan,
   AiTranslationEvent,
+  FormattingLoss,
   TranslationSelection,
 } from "../../types/ai";
 import type { ProjectSummary } from "../../types/project";
@@ -27,7 +30,9 @@ import { agentLabel } from "../settings/TranslationModelSection";
 import { AiSelectionPanel } from "./AiSelectionPanel";
 import { ApiRequestDetails } from "./ApiRequestDetails";
 import { useAiJobs } from "./aiJobs";
+import { describeFormattingLoss } from "./formattingLoss";
 import { hasContent, sanitizePreviewHtml } from "./richText";
+import { describeRunPlan } from "./runPlan";
 import type { useChapterEditor } from "./useChapterEditor";
 
 type Phase = "idle" | "running" | "proposal" | "failed";
@@ -79,6 +84,10 @@ export function AiGenerateDialog({
   const [currentInstructions, setCurrentInstructions] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");
   const [proposal, setProposal] = useState<string | null>(null);
+  const [formattingLoss, setFormattingLoss] = useState<FormattingLoss | null>(null);
+  const [runPlan, setRunPlan] = useState<AiRunPlan | null>(null);
+  /** Latest "Translated X of Y sections…" line of a run sent in parts. */
+  const [partProgress, setPartProgress] = useState<string | null>(null);
   const [streamed, setStreamed] = useState("");
   const [apiTrace, setApiTrace] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -120,6 +129,31 @@ export function AiGenerateDialog({
       mounted.current = false;
     };
   }, []);
+
+  // What a whole-chapter run will send, refreshed as the run instructions
+  // change. Errors are left to Generate, which reports them in full.
+  const planAgent = mode === "whole" ? (selection?.agent ?? null) : null;
+  useEffect(() => {
+    if (!planAgent) {
+      setRunPlan(null);
+      return;
+    }
+    let stale = false;
+    const timer = window.setTimeout(() => {
+      planAiTranslation({ chapterId, agent: planAgent, currentInstructions })
+        .then((plan) => {
+          if (!stale) setRunPlan(plan);
+        })
+        .catch(() => {
+          if (!stale) setRunPlan(null);
+        });
+    }, 400);
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+    };
+  }, [chapterId, planAgent, currentInstructions]);
+  const runPlanLines = runPlan ? describeRunPlan(runPlan, t) : [];
 
   useEffect(() => {
     previousFocus.current = document.activeElement as HTMLElement | null;
@@ -233,6 +267,13 @@ export function AiGenerateDialog({
         return;
       }
       if (payload.kind === "status") {
+        if (
+          /^(Translated \d+ of \d+ sections|The model stopped after)/.test(
+            payload.message,
+          )
+        ) {
+          setPartProgress(payload.message);
+        }
         setApiTrace((messages) =>
           messages.length < 20
             ? [...messages, payload.message]
@@ -268,14 +309,17 @@ export function AiGenerateDialog({
           !current.draft.conflict &&
           current.draft.html === improveBase.current;
         jobId.current = null;
-        if (emptyDraft || unchangedImproveBase) {
+        const loss = payload.formattingLoss ?? null;
+        if (!loss && (emptyDraft || unchangedImproveBase)) {
           // Fresh chapters go straight into the Rich editor; anything with
-          // content stays for explicit Insert confirmation below.
+          // content, or a proposal that lost formatting, stays for explicit
+          // Insert below.
           current.setHtml(payload.proposalHtml);
           markInserted(payload.jobId);
           closeRef.current();
           return;
         }
+        setFormattingLoss(loss);
         setProposal(payload.proposalHtml);
         setPhase("proposal");
         setNotice(null);
@@ -366,6 +410,7 @@ export function AiGenerateDialog({
     const draft = editorRef.current.draft;
     if (
       finished?.proposalHtml &&
+      !finished.formattingLoss &&
       finished.improveBase !== null &&
       draft &&
       !draft.conflict &&
@@ -382,6 +427,7 @@ export function AiGenerateDialog({
       // The dialog owns the review now; the draft stays untouched until the
       // user inserts the proposal.
       setProposal(finished.proposalHtml);
+      setFormattingLoss(finished.formattingLoss);
       setPhase("proposal");
       setNotice(null);
       ownedJobId.current = finished.jobId;
@@ -399,8 +445,10 @@ export function AiGenerateDialog({
     setStalledSecs(0);
     setPhase("running");
     setApiTrace([]);
+    setPartProgress(null);
     setNotice(null);
     setProposal(null);
+    setFormattingLoss(null);
     const improveHtml = mode === "improve" ? editor.draft?.html : undefined;
     improveBase.current = improveHtml ?? null;
     // Improve runs always start over; only translation resumes earlier output.
@@ -620,6 +668,14 @@ export function AiGenerateDialog({
                 · {selection.model} ·{" "}
                 {selection.reasoningEffort ?? t("Default (provider setting)")}
               </span>
+              {mode === "whole"
+                ? runPlanLines.map((line) => (
+                    <span key={line}>
+                      <Icon name="list" />
+                      {line}
+                    </span>
+                  ))
+                : null}
               {/* Improving rewrites the target text in place; no direction. */}
               {project && mode !== "improve" ? (
                 <span>
@@ -745,8 +801,13 @@ export function AiGenerateDialog({
             {running ? (
               <StatusNotice kind="loading">
                 {t("Translating… (")}
-                {formatDuration(elapsed)}
-                {t("elapsed — this can take up to 30 minutes)")}
+                {formatDuration(elapsed)} {t("elapsed — this can take up to 30 minutes)")}
+                {partProgress ? (
+                  <>
+                    <br />
+                    {partProgress}
+                  </>
+                ) : null}
               </StatusNotice>
             ) : null}
             {running && stalledSecs >= STALL_WARNING_AFTER_SECS ? (
@@ -777,6 +838,11 @@ export function AiGenerateDialog({
 
             {proposal ? (
               <section aria-label={t("AI proposal preview")}>
+                {formattingLoss ? (
+                  <StatusNotice kind="info">
+                    {describeFormattingLoss(formattingLoss, t)}
+                  </StatusNotice>
+                ) : null}
                 <div
                   className="ai-proposal"
                   // Tool output may contain arbitrary or malformed HTML. The

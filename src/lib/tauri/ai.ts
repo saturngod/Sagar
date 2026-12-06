@@ -2,12 +2,15 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AiHtmlFixStart,
   AiProviderList,
+  AiRunPlan,
   AiTranslationStart,
   ApiProtocol,
   CliCheckResult,
   CustomProviderSummary,
   CustomTestResult,
+  KnownModel,
   LimitDetection,
+  PromptStyle,
   TranslationModelList,
   TranslationSelection,
 } from "../../types/ai";
@@ -42,6 +45,7 @@ export async function saveAiCustomProvider(input: {
   contextWindow: number | null;
   /** Tokens; null means Auto. */
   maxOutputTokens: number | null;
+  promptStyle: PromptStyle;
 }): Promise<CustomProviderSummary> {
   try {
     return await invoke<CustomProviderSummary>("save_ai_custom_provider", {
@@ -53,6 +57,7 @@ export async function saveAiCustomProvider(input: {
       model: input.model,
       contextWindow: input.contextWindow,
       maxOutputTokens: input.maxOutputTokens,
+      promptStyle: input.promptStyle,
     });
   } catch (error) {
     throw toCommandError(error);
@@ -79,6 +84,14 @@ export async function testAiCustomProvider(id: string): Promise<CustomTestResult
 export async function detectAiCustomLimits(id: string): Promise<LimitDetection> {
   try {
     return await invoke<LimitDetection>("detect_ai_custom_limits", { id });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+export async function listKnownAiModels(): Promise<KnownModel[]> {
+  try {
+    return await invoke<KnownModel[]>("list_known_ai_models");
   } catch (error) {
     throw toCommandError(error);
   }
@@ -143,6 +156,23 @@ export async function startAiTranslation(input: {
       currentInstructions: input.currentInstructions ?? null,
       reasoningEffort: input.reasoningEffort ?? null,
       improveHtml: input.improveHtml ?? null,
+    });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+/** What a whole-chapter run will send. Reads settings only; sends nothing. */
+export async function planAiTranslation(input: {
+  chapterId: string;
+  agent: string;
+  currentInstructions?: string;
+}): Promise<AiRunPlan> {
+  try {
+    return await invoke<AiRunPlan>("plan_ai_translation", {
+      chapterId: input.chapterId,
+      agent: input.agent,
+      currentInstructions: input.currentInstructions ?? null,
     });
   } catch (error) {
     throw toCommandError(error);

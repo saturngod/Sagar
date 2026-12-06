@@ -7,6 +7,7 @@ import {
   deleteAiCustomProvider,
   detectAiCustomLimits,
   listAiProviders,
+  listKnownAiModels,
   saveAiCustomProvider,
   testAiCustomProvider,
 } from "../../lib/tauri/ai";
@@ -17,7 +18,9 @@ import type {
   CliCheckResult,
   CustomProviderSummary,
   CustomTestResult,
+  KnownModel,
   LimitDetection,
+  PromptStyle,
 } from "../../types/ai";
 import { UpdateSettings } from "../updates/UpdateControls";
 import { type AppearancePreferences, AppearanceSettings } from "./AppearanceSettings";
@@ -28,7 +31,10 @@ import {
   describeContext,
   describeOutput,
   formatTokens,
+  matchKnownModel,
   parseTokens,
+  promptStyleHint,
+  promptStyleLabel,
 } from "./providerLimits";
 import { SagarNetSettings } from "./SagarNetSettings";
 import { TranslationModelSection } from "./TranslationModelSection";
@@ -49,6 +55,9 @@ type CustomFormState = {
   /** Text of the token fields; blank means Auto. */
   contextWindow: string;
   maxOutputTokens: string;
+  promptStyle: PromptStyle;
+  /** The user chose the prompt style; stop suggesting one from the model ID. */
+  promptStyleChosen: boolean;
   fieldErrors: Record<string, string>;
   saving: boolean;
 };
@@ -62,6 +71,8 @@ const emptyForm: CustomFormState = {
   apiKey: "",
   contextWindow: "",
   maxOutputTokens: "",
+  promptStyle: "general",
+  promptStyleChosen: false,
   fieldErrors: {},
   saving: false,
 };
@@ -111,6 +122,7 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
   const [detecting, setDetecting] = useState<Record<string, boolean>>({});
   const [detectResults, setDetectResults] = useState<Record<string, LimitDetection>>({});
   const [form, setForm] = useState<CustomFormState>(emptyForm);
+  const [knownModels, setKnownModels] = useState<KnownModel[]>([]);
   const [formOpen, setFormOpen] = useState(false);
   const [tab, setTab] = useState<
     | "appearance"
@@ -162,6 +174,13 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
   useEffect(() => {
     loadProviders();
   }, [loadProviders]);
+
+  useEffect(() => {
+    // Static list; without it the form simply makes no suggestion.
+    listKnownAiModels()
+      .then(setKnownModels)
+      .catch(() => setKnownModels([]));
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -233,6 +252,8 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
         provider.limits.maxOutputTokens === null
           ? ""
           : String(provider.limits.maxOutputTokens),
+      promptStyle: provider.promptStyle ?? "general",
+      promptStyleChosen: true,
       fieldErrors: {},
       saving: false,
     });
@@ -259,6 +280,11 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
         return [
           "maxOutputTokens",
           "Enter a maximum output of at least 256 tokens, no larger than the context window, or leave it blank for Auto.",
+        ];
+      case "invalid_prompt_style":
+        return [
+          "promptStyle",
+          "The Translation model prompt style is available for the OpenAI-compatible format only.",
         ];
       default:
         return null;
@@ -300,6 +326,7 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
         model: form.model,
         contextWindow,
         maxOutputTokens,
+        promptStyle: form.protocol === "openai" ? form.promptStyle : "general",
       });
       setForm(emptyForm);
       setFormOpen(false);
@@ -403,6 +430,45 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
     }
   }
 
+  function renderPromptStyleField() {
+    const known = matchKnownModel(knownModels, form.model);
+    const suggest = known?.translationModel === true && form.promptStyle === "general";
+    return (
+      <label className="form-field">
+        <span>{t("Prompt style")}</span>
+        <select
+          value={form.promptStyle}
+          disabled={form.saving}
+          aria-describedby="prompt-style-hint"
+          aria-invalid={form.fieldErrors.promptStyle !== undefined}
+          onChange={(event) =>
+            setForm((current) => ({
+              ...current,
+              promptStyle: event.target.value as PromptStyle,
+              promptStyleChosen: true,
+            }))
+          }
+        >
+          <option value="general">{promptStyleLabel("general", t)}</option>
+          <option value="translation_model">
+            {promptStyleLabel("translation_model", t)}
+          </option>
+        </select>
+        <span className="form-field__hint" id="prompt-style-hint">
+          {promptStyleHint(form.promptStyle, t)}
+          {suggest && known
+            ? ` ${t(
+                "{model} is a translation model: Translation model is recommended.",
+              ).replace("{model}", known.label)}`
+            : ""}
+        </span>
+        {form.fieldErrors.promptStyle ? (
+          <span className="form-field__error">{t(form.fieldErrors.promptStyle)}</span>
+        ) : null}
+      </label>
+    );
+  }
+
   function renderProviderForm() {
     const editingName = providers?.custom.find(
       (provider) => provider.id === form.editingId,
@@ -496,12 +562,19 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
               value={form.model}
               maxLength={128}
               placeholder={protocolDefaults[form.protocol].model}
-              onChange={(event) =>
+              onChange={(event) => {
+                const model = event.target.value;
                 setForm((current) => ({
                   ...current,
-                  model: event.target.value,
-                }))
-              }
+                  model,
+                  // Suggest the style from the model ID until the user picks one.
+                  promptStyle: current.promptStyleChosen
+                    ? current.promptStyle
+                    : matchKnownModel(knownModels, model)?.translationModel
+                      ? "translation_model"
+                      : "general",
+                }));
+              }}
               aria-invalid={form.fieldErrors.model !== undefined}
             />
             {form.fieldErrors.model ? (
@@ -524,6 +597,7 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
             ) : null}
           </label>
         </div>
+        {form.protocol === "openai" ? renderPromptStyleField() : null}
         <div className="provider-form__pair">
           <label className="form-field">
             <span>{t("Context window (tokens)")}</span>
@@ -1018,6 +1092,14 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
                                     <dd>
                                       {provider.hasApiKey ? t("key saved") : t("no key")}
                                     </dd>
+                                    {provider.protocol === "openai" ? (
+                                      <>
+                                        <dt>{t("Prompt style")}</dt>
+                                        <dd>
+                                          {promptStyleLabel(provider.promptStyle, t)}
+                                        </dd>
+                                      </>
+                                    ) : null}
                                     <dt>{t("Context window")}</dt>
                                     <dd>{describeContext(provider.limits, t)}</dd>
                                     <dt>{t("Max output")}</dt>

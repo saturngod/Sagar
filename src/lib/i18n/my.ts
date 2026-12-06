@@ -634,6 +634,39 @@ export const my: Record<string, string> = {
   "Context window": "Context window",
   "Max output": "အများဆုံး ထွက်ရှိမှု",
   "Detect context window": "Context window စစ်ဆေးရန်",
+  "Prompt style": "Prompt ပုံစံ",
+  "Formatting was lost in {count} of {total} sections ({kinds}): {sections}. Insert the proposal and fix these sections in the editor, or generate again.":
+    "အပိုင်း {total} ခုအနက် {count} ခုတွင် ပုံစံချထားမှု ({kinds}) ပျောက်သွားသည်- {sections}။ အဆိုပြုချက်ကို ထည့်ပြီး editor တွင် ဤအပိုင်းများကို ပြင်ပါ၊ သို့မဟုတ် ထပ်မံ ထုတ်ပါ။",
+  italics: "စာလုံးစောင်း",
+  "about {parts} parts": "အပိုင်း {parts} ခုခန့်",
+  "one request": "တောင်းဆိုမှု တစ်ကြိမ်",
+  "glossary terms in this chapter: {used} of {total}":
+    "ဤအခန်းရှိ ဝေါဟာရများ- {total} ခုအနက် {used} ခု",
+  "instructions other than glossary terms": "ဝေါဟာရမဟုတ်သော ညွှန်ကြားချက်များ",
+  skills: "ကျွမ်းကျင်မှုများ",
+  "Not sent: {items} (translation models don’t follow them).":
+    "မပို့ပါ- {items} (ဘာသာပြန် မော်ဒယ်များ မလိုက်နာပါ)။",
+  bold: "စာလုံးထူ",
+  links: "လင့်ခ်များ",
+  images: "ပုံများ",
+  superscripts: "အပေါ်စာလုံး",
+  subscripts: "အောက်စာလုံး",
+  "ruby text": "ruby စာ",
+  "styled text": "ပုံစံချထားသော စာ",
+  "other formatting": "အခြားပုံစံချမှု",
+  "General AI model": "အထွေထွေ AI မော်ဒယ်",
+  "Translation model": "ဘာသာပြန် မော်ဒယ်",
+  "known limit for {model}": "{model} အတွက် သိထားသော ကန့်သတ်ချက်",
+  "this model": "ဤမော်ဒယ်",
+  "(server reports {tokens})": "(ဆာဗာက {tokens} ဟု ဖော်ပြသည်)",
+  "{model} is a translation model: Translation model is recommended.":
+    "{model} သည် ဘာသာပြန် မော်ဒယ်ဖြစ်သည်။ ဘာသာပြန် မော်ဒယ် ပုံစံကို အကြံပြုပါသည်။",
+  "A short prompt for models trained only to translate, such as Hy-MT. Glossary terms are applied; other book instructions and skills are not sent.":
+    "Hy-MT ကဲ့သို့ ဘာသာပြန်ရန်သာ လေ့ကျင့်ထားသော မော်ဒယ်များအတွက် တိုတောင်းသော prompt။ ဝေါဟာရစာရင်းကို အသုံးပြုပြီး အခြားစာအုပ်ညွှန်ကြားချက်များနှင့် skill များကို မပို့ပါ။",
+  "Full instructions with book settings and skills, for chat models such as GPT, Claude, Gemini or Qwen.":
+    "GPT၊ Claude၊ Gemini သို့မဟုတ် Qwen ကဲ့သို့ chat မော်ဒယ်များအတွက် စာအုပ်ဆက်တင်များနှင့် skill များပါဝင်သော ညွှန်ကြားချက်အပြည့်အစုံ။",
+  "The Translation model prompt style is available for the OpenAI-compatible format only.":
+    "ဘာသာပြန် မော်ဒယ် prompt ပုံစံကို OpenAI Compatible ပုံစံအတွက်သာ ရွေးနိုင်သည်။",
   "Ask the server how much text one request can hold":
     "တောင်းဆိုမှုတစ်ခုတွင် စာသားမည်မျှ ဆံ့နိုင်သည်ကို ဆာဗာထံ မေးမြန်းရန်",
   "Detecting…": "စစ်ဆေးနေသည်…",

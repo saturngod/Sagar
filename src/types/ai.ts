@@ -28,10 +28,27 @@ export type CustomProviderSummary = {
   createdAt: string;
   updatedAt: string;
   limits: ProviderLimits;
+  promptStyle: PromptStyle;
+};
+
+/**
+ * How Sagar writes translation prompts for a provider: full instructions for
+ * chat models, or a short prompt for models trained only to translate.
+ */
+export type PromptStyle = "general" | "translation_model";
+
+/** A model Sagar knows by ID, with the limits it was trained for. */
+export type KnownModel = {
+  /** Lower-case parts of a model ID that identify the model. */
+  patterns: string[];
+  label: string;
+  context: number;
+  output: number;
+  translationModel: boolean;
 };
 
 /** Where Sagar's planned context window came from. */
-export type LimitSource = "user" | "detected" | "model_max" | "default";
+export type LimitSource = "user" | "detected" | "catalog" | "model_max" | "default";
 
 /** Context-window settings for one custom provider, in tokens. */
 export type ProviderLimits = {
@@ -48,6 +65,8 @@ export type ProviderLimits = {
   effectiveContext: number;
   effectiveOutput: number;
   effectiveSource: LimitSource;
+  /** The known model the ID matched, such as "Hy-MT". */
+  knownModel: string | null;
 };
 
 export type LimitDetection = {
@@ -100,6 +119,29 @@ export type AiTranslationEvent = {
   /** Running translated text for `stream` events. */
   partialText: string | null;
   message: string;
+  /** On `done`: formatting or images the proposal is missing. */
+  formattingLoss: FormattingLoss | null;
+};
+
+/** Section numbers and element names only; never book text. */
+/** What a whole-chapter run will send, shown before Generate. */
+export type AiRunPlan = {
+  translationModel: boolean;
+  parts: number;
+  sections: number;
+  glossaryTerms: number;
+  glossaryTermsInChapter: number;
+  instructionsNotSent: boolean;
+  skillsNotSent: boolean;
+};
+
+export type FormattingLoss = {
+  /** 1-based top-level section numbers (at most 20 listed). */
+  sections: number[];
+  sectionCount: number;
+  totalSections: number;
+  /** Element names such as "em" or "a". */
+  elements: string[];
 };
 
 export type AiHtmlFixStart = {

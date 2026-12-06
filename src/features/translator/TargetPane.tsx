@@ -268,6 +268,8 @@ export function TargetPane({
         entry.chapterId === chapterId &&
         entry.state === "done" &&
         entry.proposalHtml &&
+        // A proposal that lost formatting waits for review in the AI dialog.
+        !entry.formattingLoss &&
         !entry.inserted &&
         !entry.foreground,
     );

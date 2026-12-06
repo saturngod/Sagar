@@ -108,6 +108,8 @@ pub struct CustomProviderSummary {
     pub created_at: String,
     pub updated_at: String,
     pub limits: ProviderLimits,
+    /// `general` | `translation_model`.
+    pub prompt_style: String,
 }
 
 /// Window used when nothing is known about a provider.
@@ -148,27 +150,79 @@ pub struct ProviderLimits {
     pub detected_at: Option<String>,
     pub effective_context: u32,
     pub effective_output: u32,
-    /// `user` | `detected` | `model_max` | `default`.
+    /// `user` | `detected` | `catalog` | `model_max` | `default`.
     pub effective_source: String,
+    /// The name of the known model the ID matched, such as "Hy-MT".
+    pub known_model: Option<String>,
 }
 
+/// A model Sagar knows by its ID, with the limits it was trained for.
+/// Servers report the maximum stored in the model file, which can be far
+/// more than the model handles well (Hy-MT3 files report 262,144 tokens;
+/// the model card says 8,192).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KnownModel {
+    /// Lower-case parts of a model ID that identify the model.
+    pub patterns: &'static [&'static str],
+    pub label: &'static str,
+    pub context: u32,
+    pub output: u32,
+    /// Trained only to translate: suits the Translation model prompt style.
+    pub translation_model: bool,
+}
+
+pub const KNOWN_MODELS: &[KnownModel] = &[KnownModel {
+    patterns: &["hy-mt", "hunyuan-mt"],
+    label: "Hy-MT",
+    context: 8192,
+    output: 4096,
+    translation_model: true,
+}];
+
+/// The known model a model ID names, if any. Matching ignores case and
+/// any organization prefix or quantization suffix.
+pub fn known_model(model: &str) -> Option<&'static KnownModel> {
+    let model = model.to_ascii_lowercase();
+    KNOWN_MODELS
+        .iter()
+        .find(|known| known.patterns.iter().any(|pattern| model.contains(pattern)))
+}
+
+/// How Sagar writes translation prompts for a provider.
+pub const PROMPT_STYLE_GENERAL: &str = "general";
+pub const PROMPT_STYLE_TRANSLATION_MODEL: &str = "translation_model";
+
 impl ProviderLimits {
-    /// Chooses the window in this order: the user's value, a detected
-    /// runtime value, a detected model maximum (capped, because the server
-    /// may run with less), then a safe default.
+    /// Chooses the window in this order: the user's value, then a detected
+    /// runtime value or a known model's limit, whichever is smaller (the
+    /// server may run with less than the model handles; the file may claim
+    /// more), then a detected model maximum (capped, because the server may
+    /// run with less), then a safe default.
     pub fn resolve(
         context_window: Option<u32>,
         max_output_tokens: Option<u32>,
         detected: DetectedLimits,
+        known: Option<&KnownModel>,
     ) -> Self {
         let runtime = detected.kind.as_deref() == Some("runtime");
-        let (effective_context, effective_source) = match (context_window, detected.context) {
-            (Some(value), _) => (value, "user"),
-            (None, Some(value)) if runtime => (value, "detected"),
-            (None, Some(value)) => (value.min(UNCONFIRMED_CONTEXT_CAP), "model_max"),
-            (None, None) => (DEFAULT_CONTEXT_TOKENS, "default"),
+        let (effective_context, effective_source) = match (context_window, detected.context, known)
+        {
+            (Some(value), _, _) => (value, "user"),
+            (None, Some(value), Some(known)) if runtime && value < known.context => {
+                (value, "detected")
+            }
+            (None, _, Some(known)) => (known.context, "catalog"),
+            (None, Some(value), None) if runtime => (value, "detected"),
+            (None, Some(value), None) => (value.min(UNCONFIRMED_CONTEXT_CAP), "model_max"),
+            (None, None, None) => (DEFAULT_CONTEXT_TOKENS, "default"),
         };
+        let known_output = known.map(|known| match detected.output {
+            Some(output) => output.min(known.output),
+            None => known.output,
+        });
         let effective_output = max_output_tokens
+            .or(known_output)
             .or(detected.output)
             .unwrap_or_else(|| (effective_context / 2).min(DEFAULT_OUTPUT_CAP))
             .min(effective_context)
@@ -184,6 +238,7 @@ impl ProviderLimits {
             effective_context,
             effective_output,
             effective_source: effective_source.to_string(),
+            known_model: known.map(|known| known.label.to_string()),
         }
     }
 }
@@ -263,6 +318,46 @@ pub struct AiTranslationEvent {
     pub partial_text: Option<String>,
     /// Short human-readable outcome; never contains book text or secrets.
     pub message: String,
+    /// On `done`: inline formatting or images the proposal is missing.
+    pub formatting_loss: Option<FormattingLoss>,
+}
+
+/// Inline formatting or images that a proposal lost compared with what was
+/// sent. Section numbers and element names only; never book text.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FormattingLoss {
+    /// 1-based top-level section numbers, at most [`FormattingLoss::LISTED`].
+    pub sections: Vec<usize>,
+    /// How many sections lost something (may exceed `sections.len()`).
+    pub section_count: usize,
+    pub total_sections: usize,
+    /// Element names that went missing, such as `em` or `a`.
+    pub elements: Vec<String>,
+}
+
+impl FormattingLoss {
+    pub const LISTED: usize = 20;
+}
+
+/// What a chapter run will send, shown before the user starts it. Counts and
+/// flags only; never book text.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiRunPlan {
+    /// The provider uses the Translation model prompt style.
+    pub translation_model: bool,
+    /// Requests the chapter is planned to take (1 when it is not split).
+    pub parts: usize,
+    pub sections: usize,
+    /// Glossary terms read from book-wide and current-run instructions.
+    pub glossary_terms: usize,
+    /// Of those, the terms that appear in this chapter.
+    pub glossary_terms_in_chapter: usize,
+    /// Instruction lines that are not term pairs, which this style does not send.
+    pub instructions_not_sent: bool,
+    /// Book Settings skills exist but this style does not send them.
+    pub skills_not_sent: bool,
 }
 
 /// Handle for a running HTML-fix job. The input is the user's current draft
@@ -307,7 +402,7 @@ mod limits_tests {
 
     #[test]
     fn user_value_wins_over_detection() {
-        let limits = ProviderLimits::resolve(Some(8192), None, detected(4096, "runtime"));
+        let limits = ProviderLimits::resolve(Some(8192), None, detected(4096, "runtime"), None);
         assert_eq!(limits.effective_context, 8192);
         assert_eq!(limits.effective_source, "user");
         assert_eq!(limits.effective_output, 4096);
@@ -316,7 +411,7 @@ mod limits_tests {
 
     #[test]
     fn detected_runtime_value_is_used_as_is() {
-        let limits = ProviderLimits::resolve(None, None, detected(262_144, "runtime"));
+        let limits = ProviderLimits::resolve(None, None, detected(262_144, "runtime"), None);
         assert_eq!(limits.effective_context, 262_144);
         assert_eq!(limits.effective_source, "detected");
         assert_eq!(limits.effective_output, DEFAULT_OUTPUT_CAP);
@@ -324,14 +419,14 @@ mod limits_tests {
 
     #[test]
     fn model_maximum_is_capped_because_the_server_may_use_less() {
-        let limits = ProviderLimits::resolve(None, None, detected(262_144, "model_max"));
+        let limits = ProviderLimits::resolve(None, None, detected(262_144, "model_max"), None);
         assert_eq!(limits.effective_context, UNCONFIRMED_CONTEXT_CAP);
         assert_eq!(limits.effective_source, "model_max");
     }
 
     #[test]
     fn nothing_known_uses_the_safe_default() {
-        let limits = ProviderLimits::resolve(None, None, DetectedLimits::default());
+        let limits = ProviderLimits::resolve(None, None, DetectedLimits::default(), None);
         assert_eq!(limits.effective_context, DEFAULT_CONTEXT_TOKENS);
         assert_eq!(limits.effective_output, DEFAULT_CONTEXT_TOKENS / 2);
         assert_eq!(limits.effective_source, "default");
@@ -339,13 +434,64 @@ mod limits_tests {
 
     #[test]
     fn output_never_exceeds_the_window() {
-        let limits = ProviderLimits::resolve(Some(4096), Some(10_000), DetectedLimits::default());
+        let limits =
+            ProviderLimits::resolve(Some(4096), Some(10_000), DetectedLimits::default(), None);
         assert_eq!(limits.effective_output, 4096);
         let detected_output = DetectedLimits {
             output: Some(65_536),
             ..detected(1_048_576, "runtime")
         };
-        let limits = ProviderLimits::resolve(None, None, detected_output);
+        let limits = ProviderLimits::resolve(None, None, detected_output, None);
         assert_eq!(limits.effective_output, 65_536);
+    }
+
+    const HY_MT: &str = "tencent/Hy-MT3-1.8B-GGUF:Q8_0";
+
+    #[test]
+    fn known_models_match_by_id_part() {
+        assert_eq!(known_model(HY_MT).map(|k| k.label), Some("Hy-MT"));
+        assert!(known_model("hy-mt3:1.8b").is_some());
+        assert!(known_model("Tencent/Hunyuan-MT-7B").is_some());
+        assert!(known_model("qwen3-8b").is_none());
+    }
+
+    #[test]
+    fn known_limit_wins_over_a_larger_detected_value() {
+        let known = known_model(HY_MT);
+        let limits = ProviderLimits::resolve(None, None, detected(262_144, "runtime"), known);
+        assert_eq!(limits.effective_context, 8192);
+        assert_eq!(limits.effective_output, 4096);
+        assert_eq!(limits.effective_source, "catalog");
+        assert_eq!(limits.known_model.as_deref(), Some("Hy-MT"));
+        assert_eq!(limits.detected_context, Some(262_144));
+    }
+
+    #[test]
+    fn a_smaller_runtime_window_wins_over_the_known_limit() {
+        let known = known_model(HY_MT);
+        let limits = ProviderLimits::resolve(None, None, detected(4096, "runtime"), known);
+        assert_eq!(limits.effective_context, 4096);
+        assert_eq!(limits.effective_source, "detected");
+        assert_eq!(limits.effective_output, 4096);
+    }
+
+    #[test]
+    fn known_limit_is_used_without_detection_and_over_a_model_maximum() {
+        let known = known_model(HY_MT);
+        for detected in [DetectedLimits::default(), detected(262_144, "model_max")] {
+            let limits = ProviderLimits::resolve(None, None, detected, known);
+            assert_eq!(limits.effective_context, 8192);
+            assert_eq!(limits.effective_source, "catalog");
+        }
+    }
+
+    #[test]
+    fn user_values_win_over_the_known_limit() {
+        let known = known_model(HY_MT);
+        let limits =
+            ProviderLimits::resolve(Some(16_384), Some(6000), DetectedLimits::default(), known);
+        assert_eq!(limits.effective_context, 16_384);
+        assert_eq!(limits.effective_output, 6000);
+        assert_eq!(limits.effective_source, "user");
     }
 }

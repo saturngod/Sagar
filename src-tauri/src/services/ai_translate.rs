@@ -66,20 +66,39 @@ pub(super) fn lock_jobs()
         .map_err(|_| AppError::new("task_failed", "The translation job could not start."))
 }
 
-/// Resolve configured tags using the same display names as the toolbar.
-pub(super) fn prompt_language(tag: &str) -> String {
-    // Same name catalog and primary-subtag fallback as the workspace toolbar.
+/// The display name for a language tag, from the same name catalog and with
+/// the same primary-subtag fallback as the workspace toolbar.
+fn language_name(tag: &str) -> Option<&'static str> {
     static NAMES: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
         serde_json::from_str(include_str!("../../../src/lib/languageNames.json"))
             .unwrap_or_default()
     });
-    let tag = tag.trim();
-    let lower = tag.to_ascii_lowercase();
+    let lower = tag.trim().to_ascii_lowercase();
     NAMES
         .get(&lower)
         .or_else(|| NAMES.get(lower.split('-').next().unwrap_or(&lower)))
+        .map(String::as_str)
+}
+
+/// Resolve configured tags using the same display names as the toolbar.
+pub(super) fn prompt_language(tag: &str) -> String {
+    let tag = tag.trim();
+    language_name(tag)
         .map(|name| format!("{name} ({tag})"))
         .unwrap_or_else(|| tag.to_string())
+}
+
+/// The plain English language name ("Burmese", not "Myanmar · မြန်မာ (my)"),
+/// as translation models such as Hy-MT3 expect. Their language lists use the
+/// English name only, and call `my` Burmese.
+pub(super) fn plain_language(tag: &str) -> String {
+    let tag = tag.trim();
+    if matches!(tag.to_ascii_lowercase().as_str(), "my" | "my-mm") {
+        return "Burmese".to_string();
+    }
+    language_name(tag)
+        .and_then(|name| name.split(" · ").next())
+        .map_or_else(|| tag.to_string(), |name| name.trim().to_string())
 }
 
 /// Provider-independent request. Book content must never be promoted to instructions.
@@ -179,6 +198,213 @@ pub fn build_translation_request(
     AiRequest {
         instructions,
         input: body_html.to_owned(),
+    }
+}
+
+/// The short prompt for models trained only to translate (Hy-MT3 and
+/// similar), in the layout the T0 tests found safe: the instruction, then
+/// the XHTML, as one user message with no system message. Anything placed
+/// before the instruction, and long rule lists, made these models drop
+/// inline tags; book guidance and skills are therefore not sent.
+pub fn build_translation_model_request(
+    source_language: Option<&str>,
+    target_language: &str,
+    body_html: &str,
+) -> AiRequest {
+    let from = source_language
+        .map(str::trim)
+        .filter(|language| !language.is_empty())
+        .map(|language| format!(" from {}", plain_language(language)))
+        .unwrap_or_default();
+    let target = plain_language(target_language);
+    AiRequest {
+        // Empty instructions: custom providers then send no system message.
+        instructions: String::new(),
+        input: format!(
+            "Translate the following XHTML{from} into {target}. Keep every tag and attribute exactly. Output only the translated XHTML.\n\n{body_html}"
+        ),
+    }
+}
+
+/// Tokens kept free for the short instruction and the chat template.
+const PART_PROMPT_TOKENS: usize = 100;
+/// Share of the answer limit a part may fill; answers vary in length.
+const PART_HEADROOM: f64 = 0.85;
+/// The smallest part worth a request.
+const MIN_PART_TOKENS: usize = 200;
+
+/// Answer tokens per source token. Measured with Hy-MT3 from English to
+/// Burmese: 4.2–4.6 (T0). Myanmar-script languages tokenize alike; other
+/// targets are not measured yet and get a cautious 2.0.
+fn expansion(target_language: &str) -> f64 {
+    const MYANMAR_SCRIPT: &[&str] = &[
+        "my", "shn", "mnw", "ksw", "rki", "kjp", "pwo", "blk", "kyu", "kht", "tle", "pll", "pce",
+        "rbb",
+    ];
+    let primary = target_language
+        .trim()
+        .split('-')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if MYANMAR_SCRIPT.contains(&primary.as_str()) {
+        4.6
+    } else {
+        2.0
+    }
+}
+
+/// Source tokens per request, so the answer fits the output limit and the
+/// request plus answer fit the window.
+pub(super) fn part_budget(context: u32, output: u32, target_language: &str) -> usize {
+    let expansion = expansion(target_language);
+    let by_output = output as f64 * PART_HEADROOM / expansion;
+    let by_window =
+        (context as usize).saturating_sub(PART_PROMPT_TOKENS) as f64 / (1.0 + expansion);
+    (by_output.min(by_window) as usize).max(MIN_PART_TOKENS)
+}
+
+/// A cautious token estimate without a tokenizer: about four ASCII
+/// characters per token (English measured at 4.0–4.4, markup included) and
+/// 1.2 tokens per other character (Burmese measured at 0.8–0.9 characters
+/// per token).
+pub(super) fn estimate_tokens(text: &str) -> usize {
+    let ascii = text.bytes().filter(u8::is_ascii).count();
+    let other = text.chars().filter(|c| !c.is_ascii()).count();
+    ascii.div_ceil(4) + (other * 6).div_ceil(5)
+}
+
+/// The start of `remaining` up to `budget` estimated tokens, cut before a
+/// top-level element so every part is whole XHTML. A part holds at least
+/// one element, even a larger one. Returns everything when the markup can't
+/// be read or a single element holds it all.
+fn first_part(remaining: &str, budget: usize) -> &str {
+    let wrapped = format!("{FRAGMENT_OPENING}{remaining}</w>");
+    let Ok(document) = roxmltree::Document::parse(&wrapped) else {
+        return remaining;
+    };
+    let mut elements = 0usize;
+    for node in document.root_element().children() {
+        if !node.is_element() {
+            continue;
+        }
+        let start = node.range().start - FRAGMENT_OPENING.len();
+        let end = node.range().end - FRAGMENT_OPENING.len();
+        elements += 1;
+        if elements > 1 && estimate_tokens(&remaining[..end]) > budget {
+            return &remaining[..start];
+        }
+    }
+    remaining
+}
+
+/// Builds every chapter request of one run (the first request, each
+/// automatic continuation and Retry) in the provider's prompt style, so they
+/// can never disagree.
+#[derive(Debug, Clone)]
+pub(super) struct ChapterPrompt {
+    pub translation_model: bool,
+    pub source_language: Option<String>,
+    pub target_language: String,
+    pub book: String,
+    pub current: String,
+    pub skills: String,
+    /// Term pairs read from `book` and `current`. The Translation model
+    /// style puts them into the text it sends instead of sending lines.
+    pub glossary: Vec<super::glossary::GlossaryTerm>,
+    /// Estimated source tokens per request; `None` sends all that remains.
+    pub part_budget: Option<usize>,
+}
+
+impl ChapterPrompt {
+    pub(super) fn new(
+        translation_model: bool,
+        source_language: Option<String>,
+        target_language: String,
+        book: String,
+        current: String,
+        skills: String,
+    ) -> Self {
+        let glossary = if translation_model {
+            super::glossary::parse_terms(&book, &current)
+        } else {
+            Vec::new()
+        };
+        Self {
+            translation_model,
+            source_language,
+            target_language,
+            book,
+            current,
+            skills,
+            glossary,
+            part_budget: None,
+        }
+    }
+
+    /// Splits chapters into parts sized for the provider's limits. Only the
+    /// Translation model style does this for now: its prompt is short and
+    /// fixed, so the budget is known.
+    pub(super) fn with_limits(mut self, limits: Option<&crate::domain::ProviderLimits>) -> Self {
+        if self.translation_model
+            && let Some(limits) = limits
+        {
+            self.part_budget = Some(part_budget(
+                limits.effective_context,
+                limits.effective_output,
+                &self.target_language,
+            ));
+        }
+        self
+    }
+
+    /// The request for the next part of `remaining`, and how many top-level
+    /// sections that part holds.
+    pub(super) fn next_request(&self, remaining: &str) -> (AiRequest, usize) {
+        let part = match self.part_budget {
+            Some(budget) => first_part(remaining, budget),
+            None => remaining,
+        };
+        (self.request(part), top_level_count(part))
+    }
+
+    /// How many requests the whole chapter is planned to take.
+    pub(super) fn planned_parts(&self, body_html: &str) -> usize {
+        let mut remaining = body_html;
+        let mut parts = 0usize;
+        while !remaining.trim().is_empty() {
+            let part = match self.part_budget {
+                Some(budget) => first_part(remaining, budget),
+                None => remaining,
+            };
+            if part.is_empty() {
+                break;
+            }
+            parts += 1;
+            remaining = &remaining[part.len()..];
+        }
+        parts.max(1)
+    }
+
+    pub(super) fn request(&self, body_html: &str) -> AiRequest {
+        if self.translation_model {
+            // Only the request changes: the source and its snapshot never do.
+            let (body_html, _) = super::glossary::apply(body_html, &self.glossary);
+            build_translation_model_request(
+                self.source_language.as_deref(),
+                &self.target_language,
+                &body_html,
+            )
+        } else {
+            build_book_translation_request_with_skills(
+                self.source_language.as_deref(),
+                &self.target_language,
+                body_html,
+                &self.book,
+                &self.current,
+                &self.skills,
+            )
+        }
     }
 }
 
@@ -1013,6 +1239,20 @@ pub(super) enum TranslationProvider {
 }
 
 impl TranslationProvider {
+    /// The context limits of a custom provider; CLI tools manage their own.
+    pub(super) fn limits(&self) -> Option<&crate::domain::ProviderLimits> {
+        match self {
+            Self::Custom(secret) => Some(&secret.limits),
+            Self::Cli(..) => None,
+        }
+    }
+
+    /// True for a custom provider set to the Translation model prompt style.
+    pub(super) fn translation_model_prompt(&self) -> bool {
+        matches!(self, Self::Custom(secret)
+            if secret.prompt_style == crate::domain::PROMPT_STYLE_TRANSLATION_MODEL)
+    }
+
     pub(super) fn prepare(
         data_dir: &Path,
         agent: &ai_settings::TranslationAgent,
@@ -1499,7 +1739,70 @@ fn event(
         proposal_html,
         partial_text,
         message,
+        formatting_loss: None,
     }
+}
+
+/// Elements whose loss changes what the reader sees: inline formatting,
+/// links, notes, ruby and images. Each is counted per top-level section.
+const KEPT_ELEMENTS: &[&str] = &[
+    "em", "strong", "i", "b", "u", "s", "small", "code", "a", "sup", "sub", "span", "ruby", "abbr",
+    "img",
+];
+
+/// Compares the elements in [`KEPT_ELEMENTS`] section by section (top-level
+/// elements matched by position, as continuation does). Returns `None`
+/// when nothing is missing or either side can't be read.
+pub(super) fn formatting_loss(sent: &str, proposal: &str) -> Option<crate::domain::FormattingLoss> {
+    fn sections(html: &str) -> Option<Vec<std::collections::BTreeMap<String, usize>>> {
+        let wrapped = format!("{FRAGMENT_OPENING}{html}</w>");
+        let document = roxmltree::Document::parse(&wrapped).ok()?;
+        Some(
+            document
+                .root_element()
+                .children()
+                .filter(|node| node.is_element())
+                .map(|section| {
+                    let mut counts = std::collections::BTreeMap::new();
+                    for node in section.descendants().filter(|node| node.is_element()) {
+                        let name = node.tag_name().name().to_ascii_lowercase();
+                        if KEPT_ELEMENTS.contains(&name.as_str()) {
+                            *counts.entry(name).or_insert(0) += 1;
+                        }
+                    }
+                    counts
+                })
+                .collect(),
+        )
+    }
+    let sent = sections(sent)?;
+    let answer = sections(proposal)?;
+    let mut lost_sections = Vec::new();
+    let mut elements = std::collections::BTreeSet::new();
+    for (index, (want, got)) in sent.iter().zip(answer.iter()).enumerate() {
+        let mut lost = false;
+        for (name, count) in want {
+            if got.get(name).copied().unwrap_or(0) < *count {
+                elements.insert(name.clone());
+                lost = true;
+            }
+        }
+        if lost {
+            lost_sections.push(index + 1);
+        }
+    }
+    if lost_sections.is_empty() {
+        return None;
+    }
+    Some(crate::domain::FormattingLoss {
+        section_count: lost_sections.len(),
+        sections: lost_sections
+            .into_iter()
+            .take(crate::domain::FormattingLoss::LISTED)
+            .collect(),
+        total_sections: sent.len(),
+        elements: elements.into_iter().collect(),
+    })
 }
 
 /// Minimum gap between `stream` progress events.
@@ -1510,8 +1813,9 @@ const STREAM_EMIT_INTERVAL: Duration = Duration::from_millis(750);
 /// progress arrives through `emit`. The saved draft is never modified here.
 /// Upper bound on automatic continuation requests for one chapter. Each
 /// round must translate at least one more section, so this only stops a
-/// model that adds a single section per answer on a very long chapter.
-const MAX_CONTINUE_ROUNDS: usize = 64;
+/// model that adds a single section per answer on a very long chapter. A
+/// chapter sent in parts uses one round per part.
+const MAX_CONTINUE_ROUNDS: usize = 1024;
 
 /// What to do after one answer of a chapter translation.
 #[derive(Debug, PartialEq, Eq)]
@@ -1645,6 +1949,97 @@ fn next_step(source: &str, kept: &str, combined: &str) -> NextStep {
     }
 }
 
+/// The chapter's source details and its original XHTML body from the
+/// snapshot. The original body travels so tables, images, links and
+/// attributes can round-trip.
+fn chapter_source(
+    data_dir: &Path,
+    conn: &rusqlite::Connection,
+    chapter_id: &str,
+) -> Result<(ai_translate::TranslationSource, String), AppError> {
+    let source = ai_translate::translation_source(conn, chapter_id)?;
+    let snapshot_abs = crate::services::workspace::snapshot_path(data_dir, &source.project_id)?;
+    let body_html = {
+        let mut snapshot = crate::epub::archive::SafeArchive::open(
+            &snapshot_abs,
+            &crate::security::ArchiveLimits::default(),
+        )?;
+        let bytes = snapshot.read_entry(&source.resource_href)?;
+        crate::epub::export::chapter_body_inner(&bytes)?
+    };
+    if body_html.trim().is_empty() {
+        return Err(AppError::new(
+            "nothing_translatable",
+            "This chapter has no translatable content.",
+        ));
+    }
+    if body_html.chars().count() > MAX_SOURCE_CHARS {
+        return Err(AppError::new(
+            "chapter_too_long",
+            "This chapter is too long for one request. Switch to Selected paragraphs.",
+        ));
+    }
+    Ok((source, body_html))
+}
+
+/// What a whole-chapter run with this provider and these current-run
+/// instructions will send. Nothing is sent and nothing is saved.
+pub fn plan_ai_translation(
+    data_dir: &Path,
+    chapter_id: &str,
+    agent: &str,
+    current_instructions: Option<&str>,
+) -> Result<crate::domain::AiRunPlan, AppError> {
+    let agent = ai_settings::TranslationAgent::parse(agent).ok_or_else(|| {
+        AppError::new(
+            "invalid_agent",
+            "Choose Codex, OpenCode, Claude Code or a saved custom provider.",
+        )
+    })?;
+    let current =
+        crate::services::book_settings::validate_instructions(current_instructions.unwrap_or(""))?;
+    let conn = crate::services::workspace::open_db(data_dir)?;
+    let (source, body_html) = chapter_source(data_dir, &conn, chapter_id.trim())?;
+    drop(conn);
+    let provider = TranslationProvider::prepare(data_dir, &agent)?;
+    let translation_model = provider.translation_model_prompt();
+    let skills = if translation_model {
+        crate::services::skills::guidance(
+            data_dir,
+            source.genre_skill_id.as_deref(),
+            source.language_skill_id.as_deref(),
+            &source.target_language,
+        )
+    } else {
+        String::new()
+    };
+    let prompt = ChapterPrompt::new(
+        translation_model,
+        source.source_language.clone(),
+        source.target_language.clone(),
+        source.instructions.clone(),
+        current.clone(),
+        skills,
+    )
+    .with_limits(provider.limits());
+    Ok(run_plan(&prompt, &body_html))
+}
+
+fn run_plan(prompt: &ChapterPrompt, body_html: &str) -> crate::domain::AiRunPlan {
+    let translation_model = prompt.translation_model;
+    crate::domain::AiRunPlan {
+        translation_model,
+        parts: prompt.planned_parts(body_html),
+        sections: top_level_count(body_html),
+        glossary_terms: prompt.glossary.len(),
+        glossary_terms_in_chapter: super::glossary::terms_used(body_html, &prompt.glossary),
+        instructions_not_sent: translation_model
+            && (super::glossary::has_other_lines(&prompt.book)
+                || super::glossary::has_other_lines(&prompt.current)),
+        skills_not_sent: translation_model && !prompt.skills.trim().is_empty(),
+    }
+}
+
 pub fn start_ai_translation<F>(
     data_dir: &Path,
     input: StartTranslationInput,
@@ -1681,30 +2076,8 @@ where
         input.current_instructions.as_deref().unwrap_or(""),
     )?;
     let conn = crate::services::workspace::open_db(data_dir)?;
-    let source = ai_translate::translation_source(&conn, input.chapter_id.trim())?;
-    // The original body travels so tables, images, links and attributes can
-    // round-trip. Plain paragraphs only decide whether a run is worthwhile.
+    let (source, body_html) = chapter_source(data_dir, &conn, input.chapter_id.trim())?;
     let snapshot_abs = crate::services::workspace::snapshot_path(data_dir, &source.project_id)?;
-    let body_html = {
-        let mut snapshot = crate::epub::archive::SafeArchive::open(
-            &snapshot_abs,
-            &crate::security::ArchiveLimits::default(),
-        )?;
-        let bytes = snapshot.read_entry(&source.resource_href)?;
-        crate::epub::export::chapter_body_inner(&bytes)?
-    };
-    if body_html.trim().is_empty() {
-        return Err(AppError::new(
-            "nothing_translatable",
-            "This chapter has no translatable content.",
-        ));
-    }
-    if body_html.chars().count() > MAX_SOURCE_CHARS {
-        return Err(AppError::new(
-            "chapter_too_long",
-            "This chapter is too long for one request. Switch to Selected paragraphs.",
-        ));
-    }
     let improve_html = input
         .improve_html
         .as_deref()
@@ -1713,6 +2086,7 @@ where
     // Only chapter translation continues automatically when a model stops
     // early; improve runs revise the whole draft in one pass.
     let continuable = improve_html.is_none();
+    let improve_base = improve_html.map(str::to_string);
     let skill_guidance = if continuable {
         crate::services::skills::guidance(
             data_dir,
@@ -1723,6 +2097,16 @@ where
     } else {
         String::new()
     };
+    let provider = TranslationProvider::prepare(data_dir, &agent)?;
+    let chapter_prompt = ChapterPrompt::new(
+        provider.translation_model_prompt(),
+        source.source_language.clone(),
+        source.target_language.clone(),
+        source.instructions.clone(),
+        current_instructions.clone(),
+        skill_guidance,
+    )
+    .with_limits(provider.limits());
     // Improve runs revise the whole draft in one pass; Retry restarts them.
     let (prefix, prompt, stashed_images) = if let Some(draft) = improve_html {
         let (draft, stashed) = stash_data_images(draft);
@@ -1733,24 +2117,28 @@ where
             ));
         }
         let prompt = build_improve_request(&draft, &current_instructions);
-        (String::new(), Some(prompt), stashed)
+        (String::new(), Some((prompt, 0)), stashed)
     } else {
-        let (prefix, remaining) =
-            continuation_parts(&body_html, input.previous_output.as_deref().unwrap_or(""))?;
+        let previous = input.previous_output.as_deref().unwrap_or("");
+        // Translation models drop single-word <em> now and then (T0), which
+        // the strict match treats as a mismatch and restarts the chapter.
+        // For them Retry keeps every section whose tags match by position,
+        // as automatic continuation does; the loss check still reports it.
+        let tolerant = (chapter_prompt.translation_model
+            && !previous.trim().is_empty()
+            && previous.len() <= MAX_OUTPUT_BYTES)
+            .then(|| section_parts(&body_html, previous).ok())
+            .flatten()
+            .map(|(done, remaining, _)| (done, remaining));
+        let (prefix, remaining) = match tolerant {
+            Some(parts) => parts,
+            None => continuation_parts(&body_html, previous)?,
+        };
         // Nothing left to translate: the kept prefix is revalidated as-is.
-        let prompt = (prefix.is_empty() || !remaining.trim().is_empty()).then(|| {
-            build_book_translation_request_with_skills(
-                source.source_language.as_deref(),
-                &source.target_language,
-                &remaining,
-                &source.instructions,
-                &current_instructions,
-                &skill_guidance,
-            )
-        });
+        let prompt = (prefix.is_empty() || !remaining.trim().is_empty())
+            .then(|| chapter_prompt.next_request(&remaining));
         (prefix, prompt, Vec::new())
     };
-    let provider = TranslationProvider::prepare(data_dir, &agent)?;
     drop(conn);
 
     let job_id = uuid::Uuid::new_v4().to_string();
@@ -1788,6 +2176,17 @@ where
             None,
             "The translation tool started.".to_string(),
         );
+        if chapter_prompt.translation_model && !chapter_prompt.glossary.is_empty() {
+            finish(
+                "status",
+                None,
+                None,
+                format!(
+                    "Translation model prompt: {} glossary terms from your instructions are used; other instructions and skills are not sent.",
+                    chapter_prompt.glossary.len()
+                ),
+            );
+        }
         let work_dir = match create_work_dir(&thread_job_id) {
             Ok(dir) => dir,
             Err(error) => {
@@ -1800,11 +2199,14 @@ where
         let mut last_emit = Instant::now()
             .checked_sub(STREAM_EMIT_INTERVAL)
             .unwrap_or_else(Instant::now);
-        let outcome = if let Some(first) = prompt.clone() {
-            // Small models often end their answer before the chapter does.
-            // Keep the sections that match the source and send the rest,
-            // while each round makes progress.
+        let outcome = if let Some((first, first_sections)) = prompt.clone() {
+            // Small models often end their answer before the chapter does,
+            // and a chapter may be sent in parts. Keep the sections that
+            // match the source and send what remains, while each round
+            // makes progress.
             let mut request = first;
+            // Sections translated once the answer covers the part sent.
+            let mut planned = top_level_count(&prefix) + first_sections;
             let mut kept = prefix.clone();
             let mut round = 0usize;
             loop {
@@ -1857,22 +2259,19 @@ where
                         translated,
                         total,
                     } if round < MAX_CONTINUE_ROUNDS => {
-                        finish(
-                            "status",
-                            None,
-                            None,
+                        let message = if translated >= planned {
+                            format!(
+                                "Translated {translated} of {total} sections. Sending the next part…"
+                            )
+                        } else {
                             format!(
                                 "The model stopped after {translated} of {total} sections. Sending the rest…"
-                            ),
-                        );
-                        request = build_book_translation_request_with_skills(
-                            source.source_language.as_deref(),
-                            &source.target_language,
-                            &remaining,
-                            &source.instructions,
-                            &current_instructions,
-                            &skill_guidance,
-                        );
+                            )
+                        };
+                        finish("status", None, None, message);
+                        let (next, sections) = chapter_prompt.next_request(&remaining);
+                        request = next;
+                        planned = translated + sections;
                         kept = done;
                     }
                     NextStep::Continue {
@@ -1919,7 +2318,25 @@ where
                     error.message,
                 );
             }
-            Ok(proposal) => finish("done", Some(proposal), None, "Proposal ready.".to_string()),
+            Ok(proposal) => {
+                // Compare with what was sent: the source chapter, or the
+                // draft an Improve run started from.
+                let mut done = event(
+                    &thread_job_id,
+                    &chapter_id,
+                    "done",
+                    None,
+                    None,
+                    "Proposal ready.".to_string(),
+                );
+                done.formatting_loss =
+                    formatting_loss(improve_base.as_deref().unwrap_or(&body_html), &proposal);
+                done.proposal_html = Some(proposal);
+                emit(done);
+                if let Ok(mut jobs) = JOBS.lock() {
+                    jobs.remove(&thread_job_id);
+                }
+            }
         }
     });
 
@@ -2438,6 +2855,216 @@ mod tests {
         // Long chapters and slow connections need headroom; the dialogs
         // advertise this deadline and warn on stalls before it.
         assert_eq!(TRANSLATION_TIMEOUT, Duration::from_secs(30 * 60));
+    }
+
+    #[test]
+    fn formatting_loss_lists_sections_and_elements() {
+        let sent = "<h2>The <em>Monsoon</em> Road</h2>\n<p>See <a href=\"n.xhtml#1\">note</a> and <em>this</em>.</p><p><img src=\"m.png\" alt=\"\"/> Map</p>";
+        let kept = "<h2>မုတ်သုံ <em>လမ်း</em></h2>\n<p><a href=\"n.xhtml#1\">မှတ်ချက်</a> <em>ဒီ</em></p><p><img src=\"m.png\" alt=\"\"/> မြေပုံ</p>";
+        assert_eq!(formatting_loss(sent, kept), None);
+        let lost = "<h2>မုတ်သုံလမ်း</h2>\n<p><a href=\"n.xhtml#1\">မှတ်ချက်</a> ဒီ</p><p>မြေပုံ</p>";
+        let loss = formatting_loss(sent, lost).unwrap();
+        assert_eq!(loss.sections, vec![1, 2, 3]);
+        assert_eq!(loss.section_count, 3);
+        assert_eq!(loss.total_sections, 3);
+        assert_eq!(loss.elements, vec!["em".to_string(), "img".to_string()]);
+        // Extra formatting in the answer is not a loss.
+        assert_eq!(formatting_loss("<p>a</p>", "<p><em>a</em></p>"), None);
+        assert_eq!(formatting_loss(sent, "<p>open"), None);
+    }
+
+    #[test]
+    fn formatting_loss_lists_at_most_twenty_sections() {
+        let sent: String = (0..30).map(|i| format!("<p><em>{i}</em></p>")).collect();
+        let answer: String = (0..30).map(|i| format!("<p>{i}</p>")).collect();
+        let loss = formatting_loss(&sent, &answer).unwrap();
+        assert_eq!(loss.sections.len(), crate::domain::FormattingLoss::LISTED);
+        assert_eq!(loss.section_count, 30);
+    }
+
+    #[test]
+    fn part_budget_fits_the_answer_and_the_window() {
+        // Hy-MT3 to Burmese: the 4,096-token answer limit decides.
+        assert_eq!(part_budget(8192, 4096, "my"), 756);
+        // A large answer limit: the window decides (request + answer).
+        assert_eq!(part_budget(8192, 8192, "my"), 1445);
+        // Unmeasured targets use a smaller expansion.
+        assert_eq!(part_budget(8192, 4096, "en"), 1740);
+        // Never below the smallest useful part.
+        assert_eq!(part_budget(1024, 256, "my"), MIN_PART_TOKENS);
+    }
+
+    #[test]
+    fn token_estimate_is_cautious_for_each_script() {
+        assert_eq!(estimate_tokens("abcdefgh"), 2);
+        // Burmese measured at 0.8–0.9 characters per token.
+        assert_eq!(estimate_tokens("မြန်မာ"), 8);
+        assert_eq!(estimate_tokens(""), 0);
+    }
+
+    fn paragraphs(count: usize) -> String {
+        (0..count)
+            .map(|i| format!("<p id=\"p{i}\">Paragraph {i} walks past the <em>river</em> and the old market again.</p>\n"))
+            .collect()
+    }
+
+    #[test]
+    fn parts_are_whole_elements_within_the_budget() {
+        let chapter = paragraphs(60);
+        let mut rest = chapter.as_str();
+        let mut parts = Vec::new();
+        while !rest.is_empty() {
+            let part = first_part(rest, 200);
+            assert!(!part.is_empty());
+            assert!(estimate_tokens(part) <= 200, "{}", estimate_tokens(part));
+            assert_eq!(top_level_count(part), part.matches("<p ").count());
+            parts.push(part);
+            rest = &rest[part.len()..];
+        }
+        assert!(parts.len() > 3, "{}", parts.len());
+        assert_eq!(parts.concat(), chapter);
+    }
+
+    #[test]
+    fn a_large_element_is_sent_alone_and_unreadable_markup_whole() {
+        let large = format!("<div>{}</div><p>tail</p>", paragraphs(40));
+        assert_eq!(
+            first_part(&large, 200),
+            &large[..large.len() - "<p>tail</p>".len()]
+        );
+        assert_eq!(first_part("<p>open", 200), "<p>open");
+        assert_eq!(first_part("<p>a</p>", 200), "<p>a</p>");
+    }
+
+    #[test]
+    fn run_plan_counts_parts_terms_and_what_is_not_sent() {
+        let limits = crate::domain::ProviderLimits::resolve(
+            None,
+            None,
+            Default::default(),
+            crate::domain::known_model("hy-mt3"),
+        );
+        let chapter = paragraphs(60).replace("river", "Mya");
+        let prompt = |translation_model, skills: &str| {
+            ChapterPrompt::new(
+                translation_model,
+                Some("en".into()),
+                "my".into(),
+                "Mya → မြ\nThura → သူရ\nKeep dialogue natural.".into(),
+                String::new(),
+                skills.into(),
+            )
+            .with_limits(Some(&limits))
+        };
+        let plan = run_plan(&prompt(true, "Myanmar skill"), &chapter);
+        // The number of parts matches the requests the run would send.
+        let mut rest = chapter.as_str();
+        let mut sent = 0;
+        while !rest.trim().is_empty() {
+            rest = &rest[first_part(rest, prompt(true, "").part_budget.unwrap()).len()..];
+            sent += 1;
+        }
+        assert!(sent > 1);
+        assert_eq!(
+            plan,
+            crate::domain::AiRunPlan {
+                translation_model: true,
+                parts: sent,
+                sections: 60,
+                glossary_terms: 2,
+                glossary_terms_in_chapter: 1,
+                instructions_not_sent: true,
+                skills_not_sent: true,
+            }
+        );
+        // The General style sends everything in one request.
+        let general = run_plan(&prompt(false, "Myanmar skill"), &chapter);
+        assert_eq!((general.parts, general.glossary_terms), (1, 0));
+        assert!(!general.instructions_not_sent && !general.skills_not_sent);
+    }
+
+    #[test]
+    fn only_the_translation_model_style_is_sent_in_parts() {
+        let limits = crate::domain::ProviderLimits::resolve(
+            None,
+            None,
+            Default::default(),
+            crate::domain::known_model("hy-mt3"),
+        );
+        let prompt = |translation_model| {
+            ChapterPrompt::new(
+                translation_model,
+                Some("en".into()),
+                "my".into(),
+                String::new(),
+                String::new(),
+                String::new(),
+            )
+            .with_limits(Some(&limits))
+        };
+        let chapter = paragraphs(200);
+        let (_, sections) = prompt(true).next_request(&chapter);
+        assert!((1..200).contains(&sections), "{sections}");
+        let (_, sections) = prompt(false).next_request(&chapter);
+        assert_eq!(sections, 200);
+    }
+
+    #[test]
+    fn plain_language_names_suit_translation_models() {
+        assert_eq!(plain_language("my"), "Burmese");
+        assert_eq!(plain_language("en"), "English");
+        assert_eq!(plain_language("zh"), "Chinese");
+        assert_eq!(plain_language("shn"), "Shan");
+        assert_eq!(plain_language("xx-unknown"), "xx-unknown");
+    }
+
+    #[test]
+    fn translation_model_prompt_is_short_and_has_nothing_before_the_instruction() {
+        let body = "<p id=\"p1\">Mya walked past the <em>river</em>.</p>";
+        let request = build_translation_model_request(Some("en"), "my", body);
+        assert_eq!(request.instructions, "");
+        assert_eq!(
+            request.input,
+            format!(
+                "Translate the following XHTML from English into Burmese. Keep every tag and attribute exactly. Output only the translated XHTML.\n\n{body}"
+            )
+        );
+        let no_source = build_translation_model_request(None, "my", body);
+        assert!(
+            no_source
+                .input
+                .starts_with("Translate the following XHTML into Burmese.")
+        );
+    }
+
+    #[test]
+    fn chapter_prompt_follows_the_provider_style() {
+        let prompt = |translation_model| {
+            ChapterPrompt::new(
+                translation_model,
+                Some("en".into()),
+                "my".into(),
+                "Use ဖန်ရှန်း for Fan Xian.".into(),
+                "Use formal prose.".into(),
+                "Keep cultivation realms consistent.".into(),
+            )
+        };
+        let general = prompt(false).request("<p>Fan Xian</p>");
+        assert!(general.instructions.contains("Use ဖန်ရှန်း for Fan Xian."));
+        assert!(
+            general
+                .instructions
+                .contains("Keep cultivation realms consistent.")
+        );
+        assert_eq!(general.input, "<p>Fan Xian</p>");
+
+        let short = prompt(true).request("<p>Fan Xian</p>");
+        assert_eq!(short.instructions, "");
+        // The glossary term is put into the text; other guidance is not sent.
+        assert!(short.input.ends_with("\n\n<p>ဖန်ရှန်း</p>"));
+        for guidance in ["Fan Xian", "formal prose", "cultivation"] {
+            assert!(!short.input.contains(guidance), "{guidance}");
+        }
     }
 
     #[test]

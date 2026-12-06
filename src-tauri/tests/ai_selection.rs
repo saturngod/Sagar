@@ -73,6 +73,7 @@ impl MockProvider {
                 created_at: "2026-10-15T00:00:00Z".into(),
                 context_window: None,
                 max_output_tokens: None,
+                prompt_style: "general".into(),
             },
         )
         .expect("provider");

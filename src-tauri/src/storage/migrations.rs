@@ -233,6 +233,14 @@ const MIGRATIONS: &[(i64, &str)] = &[
          ALTER TABLE ai_custom_providers ADD COLUMN detected_source TEXT;
          ALTER TABLE ai_custom_providers ADD COLUMN detected_at TEXT;",
     ),
+    // How translation prompts are written for a provider: `general` (full
+    // instructions, for chat models) or `translation_model` (a short prompt
+    // for models trained only to translate, such as Hy-MT3).
+    (
+        20,
+        "ALTER TABLE ai_custom_providers ADD COLUMN prompt_style TEXT NOT NULL DEFAULT 'general'
+             CHECK(prompt_style IN ('general', 'translation_model'));",
+    ),
 ];
 
 /// Highest defined schema version. Currently asserted on by tests; production

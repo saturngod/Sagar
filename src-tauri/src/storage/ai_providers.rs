@@ -4,7 +4,9 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-use crate::domain::{CustomProviderSummary, DetectedLimits, ProviderLimits, TranslationSelection};
+use crate::domain::{
+    CustomProviderSummary, DetectedLimits, ProviderLimits, TranslationSelection, known_model,
+};
 use crate::error::AppError;
 
 pub struct NewCustomProvider {
@@ -17,13 +19,14 @@ pub struct NewCustomProvider {
     pub created_at: String,
     pub context_window: Option<u32>,
     pub max_output_tokens: Option<u32>,
+    pub prompt_style: String,
 }
 
 /// Columns read for a summary, in the order `summary_from_row` expects.
 const SUMMARY_COLUMNS: &str =
     "id, name, base_url, api_key, model, created_at, updated_at, protocol,
     context_window, max_output_tokens, detected_context, detected_output, detected_kind,
-    detected_source, detected_at";
+    detected_source, detected_at, prompt_style";
 
 /// Context sizes are stored as SQLite integers; anything out of range for
 /// a token count reads as unknown instead of failing the whole list.
@@ -34,9 +37,12 @@ fn tokens(row: &rusqlite::Row<'_>, index: usize) -> Result<Option<u32>, rusqlite
         .filter(|value| *value > 0))
 }
 
+/// Reads the seven limit columns starting at `first`. `model` selects the
+/// known-model limits, if any.
 fn limits_from_row(
     row: &rusqlite::Row<'_>,
     first: usize,
+    model: &str,
 ) -> Result<ProviderLimits, rusqlite::Error> {
     Ok(ProviderLimits::resolve(
         tokens(row, first)?,
@@ -48,21 +54,24 @@ fn limits_from_row(
             source: row.get(first + 5)?,
             at: row.get(first + 6)?,
         },
+        known_model(model),
     ))
 }
 
 fn summary_from_row(row: &rusqlite::Row<'_>) -> Result<CustomProviderSummary, rusqlite::Error> {
     let api_key: String = row.get(3)?;
+    let model: String = row.get(4)?;
     Ok(CustomProviderSummary {
         protocol: row.get(7)?,
         id: row.get(0)?,
         name: row.get(1)?,
         base_url: row.get(2)?,
         has_api_key: !api_key.trim().is_empty(),
-        model: row.get(4)?,
+        limits: limits_from_row(row, 8, &model)?,
+        model,
         created_at: row.get(5)?,
         updated_at: row.get(6)?,
-        limits: limits_from_row(row, 8)?,
+        prompt_style: row.get(15)?,
     })
 }
 
@@ -83,8 +92,8 @@ pub fn create_custom(conn: &Connection, provider: &NewCustomProvider) -> Result<
     conn.execute(
         "INSERT INTO ai_custom_providers
             (id, name, base_url, api_key, model, created_at, updated_at, protocol,
-             context_window, max_output_tokens)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9)",
+             context_window, max_output_tokens, prompt_style)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9, ?10)",
         rusqlite::params![
             provider.id,
             provider.name,
@@ -95,6 +104,7 @@ pub fn create_custom(conn: &Connection, provider: &NewCustomProvider) -> Result<
             provider.protocol,
             provider.context_window,
             provider.max_output_tokens,
+            provider.prompt_style,
         ],
     )?;
     Ok(())
@@ -107,21 +117,25 @@ pub struct CustomSecret {
     pub api_key: String,
     pub model: String,
     pub limits: ProviderLimits,
+    pub prompt_style: String,
 }
 
 pub fn get_secret(conn: &Connection, id: &str) -> Result<CustomSecret, AppError> {
     conn.query_row(
         "SELECT base_url, api_key, model, protocol, context_window, max_output_tokens,
-            detected_context, detected_output, detected_kind, detected_source, detected_at
+            detected_context, detected_output, detected_kind, detected_source, detected_at,
+            prompt_style
          FROM ai_custom_providers WHERE id = ?1",
         rusqlite::params![id],
         |row| {
+            let model: String = row.get(2)?;
             Ok(CustomSecret {
                 protocol: row.get(3)?,
                 base_url: row.get(0)?,
                 api_key: row.get(1)?,
-                model: row.get(2)?,
-                limits: limits_from_row(row, 4)?,
+                limits: limits_from_row(row, 4, &model)?,
+                model,
+                prompt_style: row.get(11)?,
             })
         },
     )
@@ -143,6 +157,7 @@ pub fn update_custom(
     updated_at: &str,
     protocol: &str,
     limits: UserLimits,
+    prompt_style: &str,
 ) -> Result<CustomProviderSummary, AppError> {
     // A detected window belongs to one server and model. Forget it when the
     // endpoint, model or format changes, so a stale value is never used.
@@ -151,6 +166,7 @@ pub fn update_custom(
         "UPDATE ai_custom_providers
          SET name = ?1, base_url = ?2, api_key = COALESCE(?3, api_key), model = ?4,
              updated_at = ?5, protocol = ?7, context_window = ?8, max_output_tokens = ?9,
+             prompt_style = ?10,
              detected_context = CASE WHEN base_url = ?2 AND model = ?4 AND protocol = ?7
                  THEN detected_context END,
              detected_output = CASE WHEN base_url = ?2 AND model = ?4 AND protocol = ?7
@@ -172,6 +188,7 @@ pub fn update_custom(
             protocol,
             limits.context_window,
             limits.max_output_tokens,
+            prompt_style,
         ],
     )?;
     if changed == 0 {
@@ -308,6 +325,7 @@ mod tests {
             created_at: "2026-10-13T00:00:00Z".into(),
             context_window: None,
             max_output_tokens: None,
+            prompt_style: "general".into(),
         }
     }
 
@@ -331,6 +349,7 @@ mod tests {
                 "after",
                 protocol,
                 UserLimits::default(),
+                "general",
             )
             .unwrap();
             assert_eq!(summary.protocol, protocol);
@@ -405,6 +424,7 @@ mod tests {
             "2026-10-13T01:00:00Z",
             "openai",
             UserLimits::default(),
+            "general",
         )
         .expect("update");
         let secret = get_secret(&conn, "p1").expect("secret");
@@ -433,6 +453,7 @@ mod tests {
             "2026-12-05T01:00:00Z",
             "openai",
             limits,
+            "general",
         )
         .expect("update")
     }
@@ -500,6 +521,73 @@ mod tests {
             None
         );
         assert!(set_detected(&conn, "ghost", &llama_8k()).is_err());
+    }
+
+    #[test]
+    fn migration_to_v20_keeps_providers_on_the_general_prompt() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE ai_custom_providers(id TEXT PRIMARY KEY,name TEXT,base_url TEXT,api_key TEXT,model TEXT,created_at TEXT,updated_at TEXT);
+            INSERT INTO ai_custom_providers VALUES ('p','Existing','http://127.0.0.1:9931/v1','private-key','m','before','before');
+            CREATE TABLE projects(id TEXT PRIMARY KEY);
+            PRAGMA user_version=11;").unwrap();
+        migrations::apply(&mut conn).unwrap();
+        assert_eq!(list_custom(&conn).unwrap()[0].prompt_style, "general");
+        assert_eq!(get_secret(&conn, "p").unwrap().prompt_style, "general");
+        // The column only accepts the two known styles.
+        assert!(
+            conn.execute("UPDATE ai_custom_providers SET prompt_style = 'other'", [])
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn prompt_style_round_trips() {
+        let conn = setup();
+        let mut provider = sample("p1");
+        provider.prompt_style = "translation_model".into();
+        create_custom(&conn, &provider).expect("create");
+        assert_eq!(
+            get_summary(&conn, "p1").unwrap().prompt_style,
+            "translation_model"
+        );
+        let summary = update_custom(
+            &conn,
+            "p1",
+            "Renamed",
+            "http://localhost:1234/v1",
+            None,
+            "local-model",
+            "2026-12-05T01:00:00Z",
+            "openai",
+            UserLimits::default(),
+            "general",
+        )
+        .expect("update");
+        assert_eq!(summary.prompt_style, "general");
+    }
+
+    #[test]
+    fn a_known_model_uses_its_own_limit_over_the_file_maximum() {
+        let conn = setup();
+        let mut provider = sample("p1");
+        provider.model = "tencent/Hy-MT3-1.8B-GGUF:Q8_0".into();
+        create_custom(&conn, &provider).expect("create");
+        let summary = get_summary(&conn, "p1").unwrap();
+        assert_eq!(summary.limits.effective_context, 8192);
+        assert_eq!(summary.limits.effective_source, "catalog");
+        set_detected(
+            &conn,
+            "p1",
+            &DetectedLimits {
+                context: Some(262_144),
+                ..llama_8k()
+            },
+        )
+        .expect("detect");
+        let secret = get_secret(&conn, "p1").unwrap();
+        assert_eq!(secret.limits.effective_context, 8192);
+        assert_eq!(secret.limits.effective_output, 4096);
+        assert_eq!(secret.limits.known_model.as_deref(), Some("Hy-MT"));
     }
 
     #[test]

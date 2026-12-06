@@ -162,7 +162,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.prepare-release.outputs.release-id }}
-          includeUpdaterJson: true
+          # Six parallel jobs merging one latest.json race on the upload
+          # (GitHub "already_exists"); publish-release writes it once instead.
+          includeUpdaterJson: false
           args: ${{ matrix.args }} -- --locked
 
   publish-release:
@@ -171,6 +173,66 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Built once from the uploaded .sig assets so parallel platform jobs
+      # never race to replace the same latest.json asset.
+      - name: Write updater latest.json
+        uses: actions/github-script@v7
+        env:
+          RELEASE_ID: ${{ needs.prepare-release.outputs.release-id }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const release_id = Number(process.env.RELEASE_ID);
+            const tag = context.ref.replace('refs/tags/', '');
+            const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
+              owner, repo, release_id, per_page: 100,
+            });
+            const byName = new Map(assets.map((a) => [a.name, a]));
+            const arch = (name) =>
+              /aarch64|arm64/.test(name) ? 'aarch64' : /x64|amd64|x86_64/.test(name) ? 'x86_64' : null;
+            const kind = (name) =>
+              name.endsWith('.app.tar.gz') ? ['darwin', 'app']
+              : name.endsWith('.AppImage') ? ['linux', 'appimage']
+              : name.endsWith('.deb') ? ['linux', 'deb']
+              : name.endsWith('.rpm') ? ['linux', 'rpm']
+              : name.endsWith('-setup.exe') ? ['windows', 'nsis']
+              : name.endsWith('.msi') ? ['windows', 'msi']
+              : null;
+            const platforms = {};
+            for (const sig of assets.filter((a) => a.name.endsWith('.sig'))) {
+              const name = sig.name.slice(0, -'.sig'.length);
+              const [os, bundle] = kind(name) ?? [];
+              const cpu = arch(name);
+              if (!os || !cpu || !byName.has(name)) continue;
+              const { data } = await github.request('GET /repos/{owner}/{repo}/releases/assets/{asset_id}', {
+                owner, repo, asset_id: sig.id, headers: { accept: 'application/octet-stream' },
+              });
+              platforms[`${os}-${cpu}-${bundle}`] = {
+                signature: Buffer.from(data).toString('utf8').trim(),
+                url: `https://github.com/${owner}/${repo}/releases/download/${tag}/${encodeURIComponent(name)}`,
+              };
+            }
+            // Default (un-suffixed) keys, matching tauri-action's preference.
+            const preferred = { darwin: ['app'], linux: ['appimage'], windows: ['msi', 'nsis'] };
+            for (const os of Object.keys(preferred)) {
+              for (const cpu of ['x86_64', 'aarch64']) {
+                const bundle = preferred[os].find((b) => platforms[`${os}-${cpu}-${b}`]);
+                if (!bundle) throw new Error(`No signed updater bundle for ${os}-${cpu}`);
+                platforms[`${os}-${cpu}`] = platforms[`${os}-${cpu}-${bundle}`];
+              }
+            }
+            const latest = {
+              version: tag.replace(/^v/, ''), notes: '', pub_date: new Date().toISOString(), platforms,
+            };
+            const existing = byName.get('latest.json');
+            if (existing) await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: existing.id });
+            await github.rest.repos.uploadReleaseAsset({
+              owner, repo, release_id, name: 'latest.json',
+              data: JSON.stringify(latest, null, 2),
+              headers: { 'content-type': 'application/json' },
+            });
+            core.info(`latest.json platforms: ${Object.keys(platforms).sort().join(', ')}`);
+
       - name: Publish release after every platform succeeds
         uses: actions/github-script@v7
         env:

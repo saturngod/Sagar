@@ -102,8 +102,19 @@ pub fn detect_custom_limits(data_dir: &Path, id: &str) -> Result<LimitDetection,
         Err(message) => (DetectedLimits::default(), false, message),
     };
     ai_providers::set_detected(&conn, id, &detected)?;
+    let provider = ai_providers::get_summary(&conn, id)?;
+    let message = match (
+        &provider.limits.known_model,
+        provider.limits.effective_source.as_str(),
+    ) {
+        (Some(label), "catalog") => format!(
+            "{message} Sagar uses {} tokens, the known limit for {label}.",
+            group(provider.limits.effective_context)
+        ),
+        _ => message,
+    };
     Ok(LimitDetection {
-        provider: ai_providers::get_summary(&conn, id)?,
+        provider,
         found,
         message,
     })

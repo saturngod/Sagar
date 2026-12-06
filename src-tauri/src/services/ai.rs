@@ -14,7 +14,8 @@ use std::time::Duration;
 
 use crate::domain::{
     AiProviderList, CliCheckResult, CliProviderId, CliProviderStatus, CustomProviderSummary,
-    CustomTestResult, TranslationModel, TranslationModelList, TranslationSelection,
+    CustomTestResult, PROMPT_STYLE_GENERAL, PROMPT_STYLE_TRANSLATION_MODEL, TranslationModel,
+    TranslationModelList, TranslationSelection,
 };
 use crate::error::AppError;
 use crate::storage::{self, ai_providers};
@@ -40,6 +41,28 @@ pub struct SaveCustomInput {
     pub context_window: Option<u32>,
     /// The user's own output limit in tokens; `None` means Auto.
     pub max_output_tokens: Option<u32>,
+    /// `general` (the default) or `translation_model`.
+    pub prompt_style: Option<String>,
+}
+
+/// The Translation model style writes a short prompt for models trained
+/// only to translate. It is offered for the OpenAI-compatible format,
+/// which is how local translation models are served.
+fn validate_prompt_style(style: Option<&str>, protocol: &str) -> Result<String, AppError> {
+    match style.map(str::trim).filter(|style| !style.is_empty()) {
+        None | Some(PROMPT_STYLE_GENERAL) => Ok(PROMPT_STYLE_GENERAL.to_string()),
+        Some(PROMPT_STYLE_TRANSLATION_MODEL) if protocol == "openai" => {
+            Ok(PROMPT_STYLE_TRANSLATION_MODEL.to_string())
+        }
+        Some(PROMPT_STYLE_TRANSLATION_MODEL) => Err(AppError::new(
+            "invalid_prompt_style",
+            "The Translation model prompt style is available for the OpenAI-compatible format only.",
+        )),
+        Some(_) => Err(AppError::new(
+            "invalid_prompt_style",
+            "Choose a supported prompt style.",
+        )),
+    }
 }
 
 /// Smallest and largest context window a user may enter. Below 1,024 tokens
@@ -827,6 +850,7 @@ pub fn save_ai_custom_provider(
     let base_url = normalize_provider_base_url(&input.base_url, &input.protocol)?;
     let model = validate_model(&input.model)?;
     let limits = validate_user_limits(input.context_window, input.max_output_tokens)?;
+    let prompt_style = validate_prompt_style(input.prompt_style.as_deref(), &input.protocol)?;
     let creating = input.id.as_deref().is_none_or(|id| id.trim().is_empty());
     let api_key = validate_api_key(input.api_key.as_deref(), creating)?;
     if !creating
@@ -855,6 +879,7 @@ pub fn save_ai_custom_provider(
                 created_at: now.clone(),
                 context_window: limits.context_window,
                 max_output_tokens: limits.max_output_tokens,
+                prompt_style,
             },
         )?;
         let list = ai_providers::list_custom(&conn)?;
@@ -873,6 +898,7 @@ pub fn save_ai_custom_provider(
             &now,
             &input.protocol,
             limits,
+            &prompt_style,
         )
     }
 }
@@ -1989,6 +2015,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn prompt_style_is_validated_against_the_format() {
+        assert_eq!(validate_prompt_style(None, "openai").unwrap(), "general");
+        assert_eq!(
+            validate_prompt_style(Some(" "), "gemini").unwrap(),
+            "general"
+        );
+        assert_eq!(
+            validate_prompt_style(Some("translation_model"), "openai").unwrap(),
+            "translation_model"
+        );
+        for protocol in ["gemini", "anthropic"] {
+            assert_eq!(
+                validate_prompt_style(Some("translation_model"), protocol)
+                    .unwrap_err()
+                    .code,
+                "invalid_prompt_style"
+            );
+        }
+        assert!(validate_prompt_style(Some("poetry"), "openai").is_err());
+    }
+
+    #[test]
     fn anthropic_base_urls_accept_sdk_roots_and_full_endpoints() {
         for (input, expected) in [
             ("https://api.anthropic.com", "https://api.anthropic.com/v1"),
@@ -2090,6 +2138,7 @@ mod tests {
                     model: "saved-model".into(),
                     context_window: None,
                     max_output_tokens: None,
+                    prompt_style: None,
                 },
             )
             .unwrap();
@@ -2196,6 +2245,7 @@ mod tests {
                     model: "saved-model".into(),
                     context_window: None,
                     max_output_tokens: None,
+                    prompt_style: None,
                 },
             )
             .unwrap();
@@ -2453,6 +2503,7 @@ mod tests {
                 model: "m".into(),
                 context_window: None,
                 max_output_tokens: None,
+                prompt_style: None,
             },
         )
         .expect_err("bad URL rejected");
@@ -2469,6 +2520,7 @@ mod tests {
                 model: "m".into(),
                 context_window: None,
                 max_output_tokens: None,
+                prompt_style: None,
             },
         )
         .expect("create");
@@ -2585,6 +2637,7 @@ mod tests {
                 model: "m".into(),
                 context_window: None,
                 max_output_tokens: None,
+                prompt_style: None,
             },
         )
         .expect("custom provider");

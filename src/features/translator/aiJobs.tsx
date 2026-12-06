@@ -11,7 +11,7 @@ import {
 } from "react";
 import { cancelAiTranslation } from "../../lib/tauri/ai";
 import { controlAiSelectionRun } from "../../lib/tauri/aiSelection";
-import type { AiTranslationEvent } from "../../types/ai";
+import type { AiTranslationEvent, FormattingLoss } from "../../types/ai";
 import type { SelectionEvent } from "../../types/aiSelection";
 
 export type AiJobKind = "chapter" | "selection";
@@ -47,6 +47,8 @@ export type AiJob = {
    * automatically only while the draft still matches it.
    */
   improveBase: string | null;
+  /** Formatting the finished proposal lost; it then waits for review. */
+  formattingLoss: FormattingLoss | null;
 };
 
 export type AiJobInput = {
@@ -119,6 +121,7 @@ export function AiJobsProvider({ children }: { children: ReactNode }) {
             state: "done",
             message: event.message,
             proposalHtml: event.proposalHtml ?? job.proposalHtml,
+            formattingLoss: event.formattingLoss ?? null,
           };
         }
         if (event.kind === "failed") {
@@ -183,6 +186,7 @@ export function AiJobsProvider({ children }: { children: ReactNode }) {
             inserted: false,
             foreground: input.foreground ?? true,
             improveBase: input.improveBase ?? null,
+            formattingLoss: null,
           },
         ];
       });

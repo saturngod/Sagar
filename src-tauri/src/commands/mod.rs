@@ -4,9 +4,9 @@
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::domain::{
-    AiProviderList, AiTranslationEvent, AiTranslationStart, ChapterContent, ChapterSummary,
-    CliCheckResult, CoverImage, CustomProviderSummary, CustomTestResult, ExportOutcome,
-    ExportReview, ImportResult, ProjectSummary, SaveResult, TranslationModelList,
+    AiProviderList, AiRunPlan, AiTranslationEvent, AiTranslationStart, ChapterContent,
+    ChapterSummary, CliCheckResult, CoverImage, CustomProviderSummary, CustomTestResult,
+    ExportOutcome, ExportReview, ImportResult, ProjectSummary, SaveResult, TranslationModelList,
     TranslationSelection,
 };
 use crate::error::AppError;
@@ -425,6 +425,7 @@ pub async fn save_ai_custom_provider(
     model: String,
     context_window: Option<u32>,
     max_output_tokens: Option<u32>,
+    prompt_style: Option<String>,
 ) -> Result<CustomProviderSummary, AppError> {
     let data_dir = app_data_dir(&app)?;
     run_blocking(move || {
@@ -439,10 +440,17 @@ pub async fn save_ai_custom_provider(
                 model,
                 context_window,
                 max_output_tokens,
+                prompt_style,
             },
         )
     })
     .await
+}
+
+/// Models Sagar knows by ID, with their trained limits. Static data only.
+#[tauri::command]
+pub fn list_known_ai_models() -> Vec<crate::domain::KnownModel> {
+    crate::domain::KNOWN_MODELS.to_vec()
 }
 
 #[tauri::command]
@@ -544,6 +552,27 @@ pub async fn start_ai_translation(
             move |event: AiTranslationEvent| {
                 let _ = emitter.emit("ai-translation-event", event);
             },
+        )
+    })
+    .await
+}
+
+/// What a whole-chapter AI run will send, for the dialog before Generate.
+/// Reads the chapter and provider settings only; nothing is sent.
+#[tauri::command]
+pub async fn plan_ai_translation(
+    app: AppHandle,
+    chapter_id: String,
+    agent: String,
+    current_instructions: Option<String>,
+) -> Result<AiRunPlan, AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || {
+        services::ai_translate::plan_ai_translation(
+            &data_dir,
+            &chapter_id,
+            &agent,
+            current_instructions.as_deref(),
         )
     })
     .await

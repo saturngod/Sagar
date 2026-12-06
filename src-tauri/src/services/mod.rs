@@ -12,6 +12,7 @@ mod codex_stream;
 mod custom_stream;
 pub mod export;
 pub mod fonts;
+pub mod glossary;
 pub mod import;
 mod opencode_stream;
 pub mod projects;

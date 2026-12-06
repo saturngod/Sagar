@@ -426,7 +426,14 @@ pub(super) fn run_with_status(
                 "anthropic" => (format!("{}/messages", super::ai::normalize_provider_base_url(&secret.base_url, "anthropic")?),
                     json!({"model":model,"max_tokens":anthropic_max_tokens(&secret.limits),"system":request_data.instructions,"messages":[{"role":"user","content":request_data.input}],"stream":true})),
                 "openai" => {
-                    let mut body = json!({"model":model,"messages":[{"role":"system","content":request_data.instructions},{"role":"user","content":request_data.input}],"stream":true});
+                    // No system message when there are no instructions: the
+                    // Translation model prompt style sends one user message.
+                    let messages = if request_data.instructions.is_empty() {
+                        json!([{"role":"user","content":request_data.input}])
+                    } else {
+                        json!([{"role":"system","content":request_data.instructions},{"role":"user","content":request_data.input}])
+                    };
+                    let mut body = json!({"model":model,"messages":messages,"stream":true});
                     if let Some(effort) = effort { body["reasoning_effort"] = json!(effort); }
                     // Only an explicit user limit: hosted reasoning models reject or
                     // misread max_tokens, and local servers already stop at their window.
@@ -599,8 +606,12 @@ mod tests {
         assert!(sent_body(&secret, server).get("max_tokens").is_none());
 
         let (mut secret, server) = mock_server("200 OK", stream("<p>x</p>", "stop"), false);
-        secret.limits =
-            crate::domain::ProviderLimits::resolve(Some(8192), Some(2048), Default::default());
+        secret.limits = crate::domain::ProviderLimits::resolve(
+            Some(8192),
+            Some(2048),
+            Default::default(),
+            None,
+        );
         assert_eq!(sent_body(&secret, server)["max_tokens"], 2048);
 
         let (mut secret, server) = mock_server(
@@ -610,7 +621,7 @@ mod tests {
         );
         secret.protocol = "anthropic".into();
         secret.limits =
-            crate::domain::ProviderLimits::resolve(None, Some(4000), Default::default());
+            crate::domain::ProviderLimits::resolve(None, Some(4000), Default::default(), None);
         assert_eq!(sent_body(&secret, server)["max_tokens"], 4000);
     }
 
@@ -1034,6 +1045,7 @@ mod tests {
                 api_key: "test-secret".into(),
                 model: "saved-model".into(),
                 limits: Default::default(),
+                prompt_style: "general".into(),
             },
             handle,
         )
@@ -1183,6 +1195,7 @@ mod tests {
                 api_key: "test-secret".into(),
                 model: "saved-model".into(),
                 limits: Default::default(),
+                prompt_style: "general".into(),
             },
             handle,
         )
@@ -1236,6 +1249,15 @@ mod tests {
     }
 
     fn run_chapter(dir: &std::path::Path, secret: CustomSecret) -> Vec<AiTranslationEventForTest> {
+        run_chapter_after(dir, secret, None)
+    }
+
+    /// Like [`run_chapter`], continuing from a failed run's output (Retry).
+    fn run_chapter_after(
+        dir: &std::path::Path,
+        secret: CustomSecret,
+        previous_output: Option<&str>,
+    ) -> Vec<AiTranslationEventForTest> {
         let provider = crate::services::ai::save_ai_custom_provider(
             dir,
             crate::services::ai::SaveCustomInput {
@@ -1247,6 +1269,7 @@ mod tests {
                 model: "small".into(),
                 context_window: None,
                 max_output_tokens: None,
+                prompt_style: Some(secret.prompt_style),
             },
         )
         .unwrap();
@@ -1258,7 +1281,7 @@ mod tests {
                 agent: format!("custom:{}", provider.id),
                 model: "small".into(),
                 consent: true,
-                previous_output: None,
+                previous_output: previous_output.map(str::to_string),
                 current_instructions: None,
                 reasoning_effort: None,
                 improve_html: None,
@@ -1283,6 +1306,8 @@ mod tests {
 
     /// Opt-in run against a real local model, skipped in normal runs:
     /// `SAGAR_LIVE_OPENAI_BASE=http://127.0.0.1:9931/v1 cargo test --lib live_chapter -- --ignored --nocapture`
+    /// Add `SAGAR_LIVE_PROMPT_STYLE=translation_model` for the short prompt and
+    /// `SAGAR_LIVE_BOOK_INSTRUCTIONS="Mya → မြ"` for a glossary term.
     #[test]
     #[ignore = "needs a running local model server"]
     fn live_chapter_translation_reaches_the_end() {
@@ -1306,6 +1331,16 @@ mod tests {
             .collect();
         let dir = tempfile::tempdir().unwrap();
         synthetic_chapter(dir.path(), &body);
+        // For example "Mya → မြ" to check glossary terms.
+        if let Ok(instructions) = std::env::var("SAGAR_LIVE_BOOK_INSTRUCTIONS") {
+            crate::services::workspace::open_db(dir.path())
+                .unwrap()
+                .execute(
+                    "UPDATE projects SET translation_instructions=?1",
+                    [instructions],
+                )
+                .unwrap();
+        }
         let provider = crate::services::ai::save_ai_custom_provider(
             dir.path(),
             crate::services::ai::SaveCustomInput {
@@ -1317,6 +1352,8 @@ mod tests {
                 model: std::env::var("SAGAR_LIVE_MODEL").unwrap_or_else(|_| "local".into()),
                 context_window: None,
                 max_output_tokens: None,
+                // `translation_model` to try the short prompt.
+                prompt_style: std::env::var("SAGAR_LIVE_PROMPT_STYLE").ok(),
             },
         )
         .unwrap();
@@ -1340,7 +1377,10 @@ mod tests {
         .unwrap();
         let terminal = loop {
             let event = receive.recv_timeout(Duration::from_secs(600)).unwrap();
-            if event.kind == "status" && event.message.starts_with("The model stopped") {
+            if event.kind == "status"
+                && (event.message.starts_with("The model stopped")
+                    || event.message.starts_with("Translated"))
+            {
                 println!("{}", event.message);
             }
             if matches!(event.kind.as_str(), "done" | "failed" | "cancelled") {
@@ -1353,8 +1393,181 @@ mod tests {
             .or(terminal.partial_text)
             .unwrap_or_default();
         println!("paragraphs: {} of 60", html.matches("<p").count());
+        println!("italics kept: {} of 60", html.matches("<em>").count());
+        println!(
+            "name left in English: {}, as မြ: {}",
+            html.matches("Mya").count(),
+            html.matches("မြသည်").count()
+                + html.matches("မြ ").count()
+                + html.matches("မြ၏").count()
+        );
         assert_eq!(terminal.kind, "done");
         assert_eq!(html.matches("<p").count(), 60);
+    }
+
+    /// A server that "translates" whatever part it is sent, and records each
+    /// request body.
+    fn echo_server() -> (CustomSecret, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let record = std::sync::Arc::clone(&seen);
+        std::thread::spawn(move || {
+            for socket in listener.incoming() {
+                let Ok(mut socket) = socket else { return };
+                let mut head = Vec::new();
+                let mut byte = [0];
+                while !head.ends_with(b"\r\n\r\n") {
+                    if socket.read_exact(&mut byte).is_err() {
+                        return;
+                    }
+                    head.push(byte[0]);
+                }
+                let size: usize = String::from_utf8_lossy(&head)
+                    .lines()
+                    .find_map(|line| {
+                        line.to_ascii_lowercase()
+                            .strip_prefix("content-length: ")
+                            .map(str::to_string)
+                    })
+                    .and_then(|size| size.parse().ok())
+                    .unwrap_or(0);
+                let mut payload = vec![0; size];
+                if socket.read_exact(&mut payload).is_err() {
+                    return;
+                }
+                let body: serde_json::Value = serde_json::from_slice(&payload).unwrap();
+                let content = body["messages"][0]["content"].as_str().unwrap().to_string();
+                let xhtml = content.split_once("\n\n").map(|(_, x)| x).unwrap_or("");
+                let answer = stream(&xhtml.replace("Paragraph", "အပိုဒ်"), "stop");
+                let _ = write!(
+                    socket,
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n{answer}"
+                );
+                record.lock().unwrap().push(content);
+            }
+        });
+        (
+            CustomSecret {
+                protocol: "openai".into(),
+                base_url: url,
+                api_key: "test-secret".into(),
+                model: "saved-model".into(),
+                limits: Default::default(),
+                prompt_style: "translation_model".into(),
+            },
+            seen,
+        )
+    }
+
+    #[test]
+    fn a_long_chapter_is_sent_in_parts_that_fit_the_provider() {
+        let dir = tempfile::tempdir().unwrap();
+        let body: String = (0..40)
+            .map(|i| format!("<p id=\"p{i}\">Paragraph {i} walks past the <em>river</em> and the old market again, slowly.</p>"))
+            .collect();
+        synthetic_chapter(dir.path(), &body);
+        let (secret, seen) = echo_server();
+        // Auto limits with nothing detected: 4,096 tokens, 2,048 answer.
+        let budget = crate::services::ai_translate::part_budget(4096, 2048, "my");
+        let events = run_chapter(dir.path(), secret);
+        let terminal = events.last().unwrap();
+        assert_eq!(terminal.kind, "done", "{}", terminal.message);
+        let proposal = terminal.proposal_html.as_deref().unwrap();
+        assert_eq!(proposal.matches("<p ").count(), 40);
+        assert_eq!(proposal.matches("<em>").count(), 40);
+        assert!(!proposal.contains("Paragraph"));
+        let sent = seen.lock().unwrap();
+        assert!(sent.len() >= 3, "{} requests", sent.len());
+        for content in sent.iter() {
+            let xhtml = content.split_once("\n\n").unwrap().1;
+            assert!(
+                crate::services::ai_translate::estimate_tokens(xhtml) <= budget,
+                "{xhtml}"
+            );
+        }
+        assert!(
+            events
+                .iter()
+                .any(|event| event.message.contains("Sending the next part"))
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|event| event.message.contains("The model stopped"))
+        );
+    }
+
+    #[test]
+    fn retry_keeps_sections_that_lost_italics_and_reports_the_loss() {
+        let dir = tempfile::tempdir().unwrap();
+        synthetic_chapter(
+            dir.path(),
+            "<p>One <em>river</em></p><p>Two <em>bridge</em></p><p>Three</p>",
+        );
+        // The failed run translated two sections but dropped one <em>.
+        let previous = "<p>တစ် မြစ်</p><p>နှစ် <em>တံတား</em></p>";
+        let (mut secret, server) = mock_server_sequence(vec![stream("<p>သုံး</p>", "stop")]);
+        secret.prompt_style = "translation_model".into();
+        let events = run_chapter_after(dir.path(), secret, Some(previous));
+        let terminal = events.last().unwrap();
+        assert_eq!(terminal.kind, "done", "{}", terminal.message);
+        // Only the untranslated section was sent again.
+        let sent = server.join().unwrap();
+        let body: serde_json::Value = serde_json::from_str(&sent[0]).unwrap();
+        assert!(
+            body["messages"][0]["content"]
+                .as_str()
+                .unwrap()
+                .ends_with("\n\n<p>Three</p>")
+        );
+        assert_eq!(
+            terminal.proposal_html.as_deref(),
+            Some("<p>တစ် မြစ်</p><p>နှစ် <em>တံတား</em></p><p>သုံး</p>")
+        );
+        let loss = terminal.formatting_loss.as_ref().unwrap();
+        assert_eq!(loss.sections, vec![1]);
+        assert_eq!(loss.elements, vec!["em".to_string()]);
+    }
+
+    #[test]
+    fn translation_model_style_sends_one_short_user_message_every_round() {
+        let dir = tempfile::tempdir().unwrap();
+        synthetic_chapter(dir.path(), "<p>One <em>river</em></p><p>Two Fan Xian</p>");
+        crate::services::workspace::open_db(dir.path())
+            .unwrap()
+            .execute(
+                "UPDATE projects SET translation_instructions=?1",
+                ["Use ဖန်ရှန်း for Fan Xian.\nKeep the tone formal."],
+            )
+            .unwrap();
+        let (mut secret, server) = mock_server_sequence(vec![
+            stream("<p>တစ် <em>မြစ်</em></p>", "stop"),
+            stream("<p>နှစ်</p>", "stop"),
+        ]);
+        secret.prompt_style = "translation_model".into();
+        let events = run_chapter(dir.path(), secret);
+        let terminal = events.last().unwrap();
+        assert_eq!(terminal.kind, "done", "{}", terminal.message);
+        let sent = server.join().unwrap();
+        assert_eq!(sent.len(), 2);
+        let instruction = "Translate the following XHTML from English into Burmese. Keep every tag and attribute exactly. Output only the translated XHTML.\n\n";
+        // The glossary term is replaced in the text sent; the other line is
+        // not sent at all.
+        for (body, xhtml) in sent.iter().zip([
+            "<p>One <em>river</em></p><p>Two ဖန်ရှန်း</p>",
+            "<p>Two ဖန်ရှန်း</p>",
+        ]) {
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            let messages = body["messages"].as_array().unwrap();
+            assert_eq!(messages.len(), 1, "no system message");
+            assert_eq!(messages[0]["role"], "user");
+            assert_eq!(
+                messages[0]["content"].as_str().unwrap(),
+                format!("{instruction}{xhtml}")
+            );
+        }
     }
 
     #[test]
@@ -1501,6 +1714,7 @@ mod tests {
                         model: "glm-test".into(),
                         context_window: None,
                         max_output_tokens: None,
+                        prompt_style: None,
                     },
                 )
                 .unwrap();
@@ -1591,6 +1805,7 @@ mod tests {
                     model: "glm-test".into(),
                     context_window: None,
                     max_output_tokens: None,
+                    prompt_style: None,
                 },
             )
             .unwrap();
