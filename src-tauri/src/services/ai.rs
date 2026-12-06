@@ -36,6 +36,48 @@ pub struct SaveCustomInput {
     pub base_url: String,
     pub api_key: Option<String>,
     pub model: String,
+    /// The user's own context window in tokens; `None` means Auto.
+    pub context_window: Option<u32>,
+    /// The user's own output limit in tokens; `None` means Auto.
+    pub max_output_tokens: Option<u32>,
+}
+
+/// Smallest and largest context window a user may enter. Below 1,024 tokens
+/// no useful part of a chapter fits beside the instructions.
+const MIN_CONTEXT_TOKENS: u32 = 1024;
+const MAX_CONTEXT_TOKENS: u32 = 10_000_000;
+const MIN_OUTPUT_TOKENS: u32 = 256;
+
+fn validate_user_limits(
+    context_window: Option<u32>,
+    max_output_tokens: Option<u32>,
+) -> Result<ai_providers::UserLimits, AppError> {
+    if let Some(value) = context_window
+        && !(MIN_CONTEXT_TOKENS..=MAX_CONTEXT_TOKENS).contains(&value)
+    {
+        return Err(AppError::new(
+            "invalid_context_window",
+            "Enter a context window between 1,024 and 10,000,000 tokens, or leave it blank for Auto.",
+        ));
+    }
+    if let Some(value) = max_output_tokens {
+        if !(MIN_OUTPUT_TOKENS..=MAX_CONTEXT_TOKENS).contains(&value) {
+            return Err(AppError::new(
+                "invalid_max_output",
+                "Enter a maximum output of at least 256 tokens, or leave it blank for Auto.",
+            ));
+        }
+        if context_window.is_some_and(|window| value > window) {
+            return Err(AppError::new(
+                "invalid_max_output",
+                "The maximum output cannot be larger than the context window.",
+            ));
+        }
+    }
+    Ok(ai_providers::UserLimits {
+        context_window,
+        max_output_tokens,
+    })
 }
 
 fn open_settings_db(data_dir: &Path) -> Result<rusqlite::Connection, AppError> {
@@ -784,6 +826,7 @@ pub fn save_ai_custom_provider(
     let name = validate_name(&input.name)?;
     let base_url = normalize_provider_base_url(&input.base_url, &input.protocol)?;
     let model = validate_model(&input.model)?;
+    let limits = validate_user_limits(input.context_window, input.max_output_tokens)?;
     let creating = input.id.as_deref().is_none_or(|id| id.trim().is_empty());
     let api_key = validate_api_key(input.api_key.as_deref(), creating)?;
     if !creating
@@ -810,6 +853,8 @@ pub fn save_ai_custom_provider(
                 api_key: api_key.unwrap_or_default(),
                 model,
                 created_at: now.clone(),
+                context_window: limits.context_window,
+                max_output_tokens: limits.max_output_tokens,
             },
         )?;
         let list = ai_providers::list_custom(&conn)?;
@@ -827,6 +872,7 @@ pub fn save_ai_custom_provider(
             &model,
             &now,
             &input.protocol,
+            limits,
         )
     }
 }
@@ -2042,6 +2088,8 @@ mod tests {
                     base_url: base,
                     api_key: Some("private-key".into()),
                     model: "saved-model".into(),
+                    context_window: None,
+                    max_output_tokens: None,
                 },
             )
             .unwrap();
@@ -2146,6 +2194,8 @@ mod tests {
                     base_url: base_url.into(),
                     api_key: Some("synthetic".into()),
                     model: "saved-model".into(),
+                    context_window: None,
+                    max_output_tokens: None,
                 },
             )
             .unwrap();
@@ -2401,6 +2451,8 @@ mod tests {
                 base_url: "not-a-url".into(),
                 api_key: Some("key".into()),
                 model: "m".into(),
+                context_window: None,
+                max_output_tokens: None,
             },
         )
         .expect_err("bad URL rejected");
@@ -2415,6 +2467,8 @@ mod tests {
                 base_url: "http://localhost:1234/v1/".into(),
                 api_key: Some("key".into()),
                 model: "m".into(),
+                context_window: None,
+                max_output_tokens: None,
             },
         )
         .expect("create");
@@ -2529,6 +2583,8 @@ mod tests {
                 base_url: "http://localhost:1234/v1".into(),
                 api_key: Some("key".into()),
                 model: "m".into(),
+                context_window: None,
+                max_output_tokens: None,
             },
         )
         .expect("custom provider");

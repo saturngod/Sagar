@@ -221,6 +221,18 @@ const MIGRATIONS: &[(i64, &str)] = &[
         );
         CREATE INDEX chat_messages_chapter ON chat_messages(chapter_id, seq);",
     ),
+    // Context-window settings for small models: the user's own values (NULL
+    // means Auto) and the last value detected from the server.
+    (
+        19,
+        "ALTER TABLE ai_custom_providers ADD COLUMN context_window INTEGER;
+         ALTER TABLE ai_custom_providers ADD COLUMN max_output_tokens INTEGER;
+         ALTER TABLE ai_custom_providers ADD COLUMN detected_context INTEGER;
+         ALTER TABLE ai_custom_providers ADD COLUMN detected_output INTEGER;
+         ALTER TABLE ai_custom_providers ADD COLUMN detected_kind TEXT;
+         ALTER TABLE ai_custom_providers ADD COLUMN detected_source TEXT;
+         ALTER TABLE ai_custom_providers ADD COLUMN detected_at TEXT;",
+    ),
 ];
 
 /// Highest defined schema version. Currently asserted on by tests; production

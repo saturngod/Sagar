@@ -423,6 +423,8 @@ pub async fn save_ai_custom_provider(
     base_url: String,
     api_key: Option<String>,
     model: String,
+    context_window: Option<u32>,
+    max_output_tokens: Option<u32>,
 ) -> Result<CustomProviderSummary, AppError> {
     let data_dir = app_data_dir(&app)?;
     run_blocking(move || {
@@ -435,6 +437,8 @@ pub async fn save_ai_custom_provider(
                 base_url,
                 api_key,
                 model,
+                context_window,
+                max_output_tokens,
             },
         )
     })
@@ -454,6 +458,17 @@ pub async fn test_ai_custom_provider(
 ) -> Result<CustomTestResult, AppError> {
     let data_dir = app_data_dir(&app)?;
     run_blocking(move || services::ai::test_ai_custom_provider(&data_dir, &id)).await
+}
+
+/// Asks the provider's server for its context window and saves the answer.
+/// Sends no book content.
+#[tauri::command]
+pub async fn detect_ai_custom_limits(
+    app: AppHandle,
+    id: String,
+) -> Result<services::ai_limits::LimitDetection, AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || services::ai_limits::detect_custom_limits(&data_dir, &id)).await
 }
 
 /// Translation model catalog + persisted selection (selection only; no

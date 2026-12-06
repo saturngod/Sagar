@@ -27,6 +27,33 @@ export type CustomProviderSummary = {
   hasApiKey: boolean;
   createdAt: string;
   updatedAt: string;
+  limits: ProviderLimits;
+};
+
+/** Where Sagar's planned context window came from. */
+export type LimitSource = "user" | "detected" | "model_max" | "default";
+
+/** Context-window settings for one custom provider, in tokens. */
+export type ProviderLimits = {
+  /** The user's own value; null means Auto. */
+  contextWindow: number | null;
+  /** The user's own value; null means Auto. */
+  maxOutputTokens: number | null;
+  detectedContext: number | null;
+  detectedOutput: number | null;
+  /** "runtime" (what the server runs with) or "model_max". */
+  detectedKind: "runtime" | "model_max" | null;
+  detectedSource: string | null;
+  detectedAt: string | null;
+  effectiveContext: number;
+  effectiveOutput: number;
+  effectiveSource: LimitSource;
+};
+
+export type LimitDetection = {
+  provider: CustomProviderSummary;
+  found: boolean;
+  message: string;
 };
 
 export type AiProviderList = {

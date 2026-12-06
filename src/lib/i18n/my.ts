@@ -613,4 +613,34 @@ export const my: Record<string, string> = {
     "အပ်ဒိတ်ကို ထည့်သွင်း၍ မရပါ။ ထပ်ကြိုးစားပါ သို့မဟုတ် ထုတ်ဝေမှု စာမျက်နှာမှ ဒေါင်းလုဒ်လုပ်ပါ။",
   "The update is installed. Quit and reopen Sagar to finish.":
     "အပ်ဒိတ် ထည့်သွင်းပြီးပါပြီ။ ပြီးဆုံးရန် Sagar ကို ပိတ်ပြီး ပြန်ဖွင့်ပါ။",
+  "llama.cpp server": "llama.cpp ဆာဗာ",
+  "vLLM server": "vLLM ဆာဗာ",
+  "known model list": "သိထားသော မော်ဒယ်စာရင်း",
+  "the server": "ဆာဗာ",
+  "{tokens} tokens": "တိုကင် {tokens}",
+  "set by you": "သင် သတ်မှတ်ထားသည်",
+  "detected from {source}": "{source} မှ စစ်ဆေးတွေ့ရှိသည်",
+  "model maximum is {tokens}; the server may use less":
+    "မော်ဒယ်၏ အများဆုံးမှာ {tokens} ဖြစ်သည်။ ဆာဗာက ပိုနည်းစွာ သုံးနိုင်သည်",
+  "safe default; not detected": "ဘေးကင်းသော မူလတန်ဖိုး၊ မစစ်ဆေးရသေးပါ",
+  detected: "စစ်ဆေးတွေ့ရှိသည်",
+  Auto: "အလိုအလျောက်",
+  "The server reports {detected} tokens, less than your {chosen}. Larger requests will fail or be cut off.":
+    "ဆာဗာက တိုကင် {detected} ဟု ဖော်ပြသည်။ သင်သတ်မှတ်ထားသော {chosen} ထက် နည်းပါသည်။ ပိုကြီးသော တောင်းဆိုမှုများ မအောင်မြင်ပါ သို့မဟုတ် ဖြတ်တောက်ခံရပါမည်။",
+  "Context window (tokens)": "Context window (တိုကင်)",
+  "Max output (tokens)": "အများဆုံး ထွက်ရှိမှု (တိုကင်)",
+  "Leave blank for Auto: after saving, Sagar asks the server how much text one request can hold. No book text is sent.":
+    "အလိုအလျောက်အတွက် ကွက်လပ်ထားပါ။ သိမ်းပြီးနောက် တောင်းဆိုမှုတစ်ခုတွင် စာသားမည်မျှ ဆံ့နိုင်သည်ကို Sagar က ဆာဗာထံ မေးမြန်းပါမည်။ စာအုပ်စာသား မပို့ပါ။",
+  "Context window": "Context window",
+  "Max output": "အများဆုံး ထွက်ရှိမှု",
+  "Detect context window": "Context window စစ်ဆေးရန်",
+  "Ask the server how much text one request can hold":
+    "တောင်းဆိုမှုတစ်ခုတွင် စာသားမည်မျှ ဆံ့နိုင်သည်ကို ဆာဗာထံ မေးမြန်းရန်",
+  "Detecting…": "စစ်ဆေးနေသည်…",
+  "Enter a whole number of tokens, or leave it blank for Auto.":
+    "တိုကင် ကိန်းပြည့်တစ်ခု ထည့်ပါ၊ သို့မဟုတ် အလိုအလျောက်အတွက် ကွက်လပ်ထားပါ။",
+  "Enter a context window between 1,024 and 10,000,000 tokens, or leave it blank for Auto.":
+    "တိုကင် 1,024 မှ 10,000,000 အတွင်း context window ထည့်ပါ၊ သို့မဟုတ် အလိုအလျောက်အတွက် ကွက်လပ်ထားပါ။",
+  "Enter a maximum output of at least 256 tokens, no larger than the context window, or leave it blank for Auto.":
+    "အနည်းဆုံး တိုကင် 256 ရှိပြီး context window ထက် မကြီးသော အများဆုံးထွက်ရှိမှု ထည့်ပါ၊ သို့မဟုတ် အလိုအလျောက်အတွက် ကွက်လပ်ထားပါ။",
 };

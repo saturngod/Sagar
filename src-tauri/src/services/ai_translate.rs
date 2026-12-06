@@ -1508,6 +1508,143 @@ const STREAM_EMIT_INTERVAL: Duration = Duration::from_millis(750);
 /// Starts a translation run after synchronous preflight (consent, agent,
 /// model, chapter source, tool presence). Only execution is asynchronous;
 /// progress arrives through `emit`. The saved draft is never modified here.
+/// Upper bound on automatic continuation requests for one chapter. Each
+/// round must translate at least one more section, so this only stops a
+/// model that adds a single section per answer on a very long chapter.
+const MAX_CONTINUE_ROUNDS: usize = 64;
+
+/// What to do after one answer of a chapter translation.
+#[derive(Debug, PartialEq, Eq)]
+enum NextStep {
+    /// The answer has as many top-level sections as the chapter: use it.
+    Finish,
+    /// The answer ended early. Keep `done` and translate `remaining`.
+    Continue {
+        done: String,
+        remaining: String,
+        translated: usize,
+        total: usize,
+    },
+    /// The answer ended early without adding a matching section.
+    Stalled { translated: usize, total: usize },
+}
+
+/// Counts top-level elements, tolerating a cut-off or malformed tail.
+fn top_level_count(html: &str) -> usize {
+    use quick_xml::events::Event;
+    let mut reader = quick_xml::Reader::from_str(html);
+    let mut depth = 0usize;
+    let mut count = 0usize;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(_)) => {
+                if depth == 0 {
+                    count += 1;
+                }
+                depth += 1;
+            }
+            Ok(Event::End(_)) => depth = depth.saturating_sub(1),
+            Ok(Event::Empty(_)) if depth == 0 => count += 1,
+            Ok(Event::Eof) | Err(_) => break,
+            Ok(_) => {}
+        }
+    }
+    count
+}
+
+/// Splits a short answer for automatic continuation. Unlike
+/// [`continuation_parts`], which Retry uses and which requires identical
+/// inner markup, this keeps every complete top-level element whose tag
+/// matches the source element at the same position: small models often drop
+/// inline formatting such as `<em>`, and that must not stop the run. The
+/// whole answer is still accepted as-is when complete, as before.
+fn section_parts(source: &str, answer: &str) -> Result<(String, String, usize), AppError> {
+    use quick_xml::events::Event;
+    let wrapped = format!("{FRAGMENT_OPENING}{source}</w>");
+    let document = roxmltree::Document::parse(&wrapped).map_err(|_| {
+        AppError::new(
+            "proposal_structure",
+            "The source markup could not be compared.",
+        )
+    })?;
+    let sections: Vec<_> = document
+        .root_element()
+        .children()
+        .filter(|node| node.is_element())
+        .collect();
+    let mut reader = quick_xml::Reader::from_str(answer);
+    let mut depth = 0usize;
+    let mut open: Option<String> = None;
+    let mut matched = 0usize;
+    let mut end = 0usize;
+    loop {
+        let name = match reader.read_event() {
+            Ok(Event::Start(start)) => {
+                if depth == 0 {
+                    open = Some(start.local_name().into_inner().to_string());
+                }
+                depth += 1;
+                continue;
+            }
+            Ok(Event::End(_)) if depth > 0 => {
+                depth -= 1;
+                if depth != 0 {
+                    continue;
+                }
+                open.take()
+            }
+            Ok(Event::Empty(empty)) if depth == 0 => {
+                Some(empty.local_name().into_inner().to_string())
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            Ok(_) => continue,
+        };
+        let Some(section) = sections.get(matched) else {
+            break;
+        };
+        if name.as_deref() != Some(section.tag_name().name()) {
+            break;
+        }
+        matched += 1;
+        end = reader.buffer_position() as usize;
+    }
+    let source_end = matched
+        .checked_sub(1)
+        .and_then(|index| sections.get(index))
+        .map(|node| node.range().end - FRAGMENT_OPENING.len())
+        .unwrap_or(0);
+    Ok((
+        answer[..end].to_string(),
+        source[source_end..].to_string(),
+        matched,
+    ))
+}
+
+/// Decides whether a chapter answer is complete. Only a short answer (fewer
+/// top-level sections than the source) continues; an answer with every
+/// section is accepted as before, even if its structure differs.
+fn next_step(source: &str, kept: &str, combined: &str) -> NextStep {
+    let total = top_level_count(source);
+    if top_level_count(combined) >= total {
+        return NextStep::Finish;
+    }
+    let Ok((done, remaining, translated)) = section_parts(source, combined) else {
+        return NextStep::Finish;
+    };
+    if remaining.trim().is_empty() {
+        return NextStep::Finish;
+    }
+    if done.len() <= kept.len() {
+        return NextStep::Stalled { translated, total };
+    }
+    NextStep::Continue {
+        done,
+        remaining,
+        translated,
+        total,
+    }
+}
+
 pub fn start_ai_translation<F>(
     data_dir: &Path,
     input: StartTranslationInput,
@@ -1573,6 +1710,19 @@ where
         .as_deref()
         .map(str::trim)
         .filter(|html| !html.is_empty());
+    // Only chapter translation continues automatically when a model stops
+    // early; improve runs revise the whole draft in one pass.
+    let continuable = improve_html.is_none();
+    let skill_guidance = if continuable {
+        crate::services::skills::guidance(
+            data_dir,
+            source.genre_skill_id.as_deref(),
+            source.language_skill_id.as_deref(),
+            &source.target_language,
+        )
+    } else {
+        String::new()
+    };
     // Improve runs revise the whole draft in one pass; Retry restarts them.
     let (prefix, prompt, stashed_images) = if let Some(draft) = improve_html {
         let (draft, stashed) = stash_data_images(draft);
@@ -1587,12 +1737,6 @@ where
     } else {
         let (prefix, remaining) =
             continuation_parts(&body_html, input.previous_output.as_deref().unwrap_or(""))?;
-        let skill_guidance = crate::services::skills::guidance(
-            data_dir,
-            source.genre_skill_id.as_deref(),
-            source.language_skill_id.as_deref(),
-            &source.target_language,
-        );
         // Nothing left to translate: the kept prefix is revalidated as-is.
         let prompt = (prefix.is_empty() || !remaining.trim().is_empty()).then(|| {
             build_book_translation_request_with_skills(
@@ -1656,11 +1800,25 @@ where
         let mut last_emit = Instant::now()
             .checked_sub(STREAM_EMIT_INTERVAL)
             .unwrap_or_else(Instant::now);
-        let outcome = if let Some(prompt) = &prompt {
-            provider
-                .execute(
+        let outcome = if let Some(first) = prompt.clone() {
+            // Small models often end their answer before the chapter does.
+            // Keep the sections that match the source and send the rest,
+            // while each round makes progress.
+            let mut request = first;
+            let mut kept = prefix.clone();
+            let mut round = 0usize;
+            loop {
+                round += 1;
+                if job.cancel.load(Ordering::SeqCst) {
+                    break Err(AppError::new(
+                        "translation_cancelled",
+                        "The translation was cancelled.",
+                    ));
+                }
+                streamed = kept.as_bytes().to_vec();
+                let answer = provider.execute(
                     &model,
-                    prompt,
+                    &request,
                     effort.as_deref(),
                     &work_dir,
                     &job.cancel,
@@ -1680,12 +1838,59 @@ where
                         }
                     },
                     |message| finish("status", None, None, message.to_string()),
-                )
-                .and_then(|result| {
-                    let decoded = String::from_utf8_lossy(&result);
-                    let stripped = strip_code_fences(&decoded);
-                    validate_proposal(format!("{prefix}{stripped}").as_bytes())
-                })
+                );
+                let combined = match answer {
+                    Ok(result) => {
+                        let decoded = String::from_utf8_lossy(&result);
+                        format!("{kept}{}", strip_code_fences(&decoded))
+                    }
+                    Err(error) => break Err(error),
+                };
+                if !continuable {
+                    break validate_proposal(combined.as_bytes());
+                }
+                match next_step(&body_html, &kept, &combined) {
+                    NextStep::Finish => break validate_proposal(combined.as_bytes()),
+                    NextStep::Continue {
+                        done,
+                        remaining,
+                        translated,
+                        total,
+                    } if round < MAX_CONTINUE_ROUNDS => {
+                        finish(
+                            "status",
+                            None,
+                            None,
+                            format!(
+                                "The model stopped after {translated} of {total} sections. Sending the rest…"
+                            ),
+                        );
+                        request = build_book_translation_request_with_skills(
+                            source.source_language.as_deref(),
+                            &source.target_language,
+                            &remaining,
+                            &source.instructions,
+                            &current_instructions,
+                            &skill_guidance,
+                        );
+                        kept = done;
+                    }
+                    NextStep::Continue {
+                        translated, total, ..
+                    }
+                    | NextStep::Stalled { translated, total } => {
+                        // Keep everything returned so Retry continues from the
+                        // first untranslated section.
+                        streamed = combined.into_bytes();
+                        break Err(AppError::new(
+                            "translation_incomplete",
+                            format!(
+                                "The model stopped before the end of the chapter: {translated} of {total} sections are translated. Your saved draft is unchanged. Retry continues from the first untranslated section."
+                            ),
+                        ));
+                    }
+                }
+            }
         } else {
             validate_proposal(prefix.as_bytes())
         }
@@ -2996,5 +3201,85 @@ echo '{"event":"result","result":{"status":"SUCCESS","response":"<p>hello</p>"}}
             );
             assert_eq!(result.expect_err("oversized").code, "proposal_too_large");
         }
+    }
+}
+
+#[cfg(test)]
+mod continue_tests {
+    use super::*;
+
+    const SOURCE: &str = "<h1>Title</h1><p>One</p><p>Two</p><p>Three</p>";
+
+    #[test]
+    fn a_full_answer_finishes_even_if_its_structure_differs() {
+        assert_eq!(
+            next_step(SOURCE, "", "<h1>ခေါင်း</h1><p>တစ်</p><p>နှစ်</p><p>သုံး</p>"),
+            NextStep::Finish
+        );
+        // Same number of sections, different element: accepted as before.
+        assert_eq!(
+            next_step(SOURCE, "", "<h1>ခေါင်း</h1><p>တစ်</p><div>နှစ်</div><p>သုံး</p>"),
+            NextStep::Finish
+        );
+    }
+
+    #[test]
+    fn a_short_answer_continues_after_the_matching_sections() {
+        let step = next_step(SOURCE, "", "<h1>ခေါင်း</h1><p>တစ်</p><p>နှစ");
+        assert_eq!(
+            step,
+            NextStep::Continue {
+                done: "<h1>ခေါင်း</h1><p>တစ်</p>".into(),
+                remaining: "<p>Two</p><p>Three</p>".into(),
+                translated: 2,
+                total: 4,
+            }
+        );
+    }
+
+    #[test]
+    fn dropped_inline_formatting_does_not_stop_the_run() {
+        // Recorded from Hy-MT3 1.8B: paragraphs kept, <em> removed.
+        let source = "<p id=\"p0\">the <em>river</em></p><p id=\"p1\">the <em>bridge</em></p><p id=\"p2\">x</p>";
+        let step = next_step(source, "", "<p id=\"p0\">မြစ်</p><p id=\"p1\">တံတား</p>");
+        assert_eq!(
+            step,
+            NextStep::Continue {
+                done: "<p id=\"p0\">မြစ်</p><p id=\"p1\">တံတား</p>".into(),
+                remaining: "<p id=\"p2\">x</p>".into(),
+                translated: 2,
+                total: 3,
+            }
+        );
+        // A different element at the same position is not counted.
+        let step = next_step(source, "", "<div>မြစ်</div>");
+        assert_eq!(
+            step,
+            NextStep::Stalled {
+                translated: 0,
+                total: 3
+            }
+        );
+    }
+
+    #[test]
+    fn a_short_answer_without_new_sections_stalls() {
+        let kept = "<h1>ခေါင်း</h1><p>တစ်</p>";
+        assert_eq!(
+            next_step(SOURCE, kept, &format!("{kept}Done.")),
+            NextStep::Stalled {
+                translated: 2,
+                total: 4
+            }
+        );
+    }
+
+    #[test]
+    fn top_level_count_ignores_nesting_text_and_a_cut_tail() {
+        assert_eq!(
+            top_level_count("<div><p>a</p><p>b</p></div><hr/>text<p>c"),
+            3
+        );
+        assert_eq!(top_level_count(""), 0);
     }
 }

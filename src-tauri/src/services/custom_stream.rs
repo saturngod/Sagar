@@ -358,6 +358,15 @@ fn response_format(content_type: &str) -> &'static str {
     }
 }
 
+/// Anthropic requires `max_tokens`. Keep the long-standing 8,192 unless the
+/// user or the server gave a value.
+fn anthropic_max_tokens(limits: &crate::domain::ProviderLimits) -> u32 {
+    limits
+        .max_output_tokens
+        .or(limits.detected_output)
+        .unwrap_or(crate::domain::DEFAULT_OUTPUT_CAP)
+}
+
 #[cfg(test)]
 fn run(
     secret: &CustomSecret,
@@ -415,10 +424,13 @@ pub(super) fn run_with_status(
                         json!({"model":model,"system_instruction":request_data.instructions,"input":request_data.input,"stream":true,"store":false}))
                 }
                 "anthropic" => (format!("{}/messages", super::ai::normalize_provider_base_url(&secret.base_url, "anthropic")?),
-                    json!({"model":model,"max_tokens":8192,"system":request_data.instructions,"messages":[{"role":"user","content":request_data.input}],"stream":true})),
+                    json!({"model":model,"max_tokens":anthropic_max_tokens(&secret.limits),"system":request_data.instructions,"messages":[{"role":"user","content":request_data.input}],"stream":true})),
                 "openai" => {
                     let mut body = json!({"model":model,"messages":[{"role":"system","content":request_data.instructions},{"role":"user","content":request_data.input}],"stream":true});
                     if let Some(effort) = effort { body["reasoning_effort"] = json!(effort); }
+                    // Only an explicit user limit: hosted reasoning models reject or
+                    // misread max_tokens, and local servers already stop at their window.
+                    if let Some(limit) = secret.limits.max_output_tokens { body["max_tokens"] = json!(limit); }
                     (format!("{}/chat/completions", secret.base_url), body)
                 }
                 _ => return Err(failed("Choose a supported API format in Settings.")),
@@ -560,6 +572,46 @@ mod tests {
             .into_iter()
             .map(|event| format!("data: {event}\r\n\r\n"))
             .collect()
+    }
+
+    fn sent_body(secret: &CustomSecret, server: std::thread::JoinHandle<String>) -> Value {
+        run_with_status(
+            secret,
+            "selected-model",
+            &super::super::ai_translate::AiRequest {
+                instructions: "rules".into(),
+                input: "<p>text</p>".into(),
+            },
+            None,
+            &AtomicBool::new(false),
+            Duration::from_secs(3),
+            |_| {},
+            |_| {},
+        )
+        .unwrap();
+        let request = server.join().unwrap();
+        serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn output_limit_is_sent_only_when_the_user_set_one() {
+        let (secret, server) = mock_server("200 OK", stream("<p>x</p>", "stop"), false);
+        assert!(sent_body(&secret, server).get("max_tokens").is_none());
+
+        let (mut secret, server) = mock_server("200 OK", stream("<p>x</p>", "stop"), false);
+        secret.limits =
+            crate::domain::ProviderLimits::resolve(Some(8192), Some(2048), Default::default());
+        assert_eq!(sent_body(&secret, server)["max_tokens"], 2048);
+
+        let (mut secret, server) = mock_server(
+            "200 OK",
+            native_stream("anthropic", "<p>x</p>", "end_turn"),
+            false,
+        );
+        secret.protocol = "anthropic".into();
+        secret.limits =
+            crate::domain::ProviderLimits::resolve(None, Some(4000), Default::default());
+        assert_eq!(sent_body(&secret, server)["max_tokens"], 4000);
     }
 
     #[test]
@@ -981,6 +1033,7 @@ mod tests {
                 base_url: url,
                 api_key: "test-secret".into(),
                 model: "saved-model".into(),
+                limits: Default::default(),
             },
             handle,
         )
@@ -1085,6 +1138,286 @@ mod tests {
         assert!(!decoder.done);
     }
 
+    /// Answers one request per body, in order. Returns the request bodies.
+    fn mock_server_sequence(
+        bodies: Vec<String>,
+    ) -> (CustomSecret, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let handle = std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            for body in bodies {
+                let (mut socket, _) = listener.accept().unwrap();
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                let mut head = Vec::new();
+                let mut byte = [0];
+                while !head.ends_with(b"\r\n\r\n") {
+                    socket.read_exact(&mut byte).unwrap();
+                    head.push(byte[0]);
+                }
+                let size: usize = String::from_utf8_lossy(&head)
+                    .lines()
+                    .find_map(|line| {
+                        line.to_ascii_lowercase()
+                            .strip_prefix("content-length: ")
+                            .map(str::to_string)
+                    })
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                let mut payload = vec![0; size];
+                socket.read_exact(&mut payload).unwrap();
+                write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n{body}").unwrap();
+                socket.flush().unwrap();
+                seen.push(String::from_utf8(payload).unwrap());
+            }
+            seen
+        });
+        (
+            CustomSecret {
+                protocol: "openai".into(),
+                base_url: url,
+                api_key: "test-secret".into(),
+                model: "saved-model".into(),
+                limits: Default::default(),
+            },
+            handle,
+        )
+    }
+
+    /// A project with one chapter whose body is `body` (XHTML body content).
+    fn synthetic_chapter(dir: &std::path::Path, body: &str) {
+        use crate::storage::projects::{NewChapter, NewProject};
+        use std::io::Write;
+        let mut conn = crate::services::workspace::open_db(dir).unwrap();
+        crate::storage::projects::create_project(
+            &mut conn,
+            &NewProject {
+                original_source_path: None,
+                id: "p".into(),
+                source_sha256: "synthetic".into(),
+                source_snapshot_path: "projects/p/source.epub".into(),
+                title: "Synthetic".into(),
+                author: None,
+                source_language: Some("en".into()),
+                target_language: "my".into(),
+                created_at: "2026-12-05T00:00:00Z".into(),
+                kind: "translation".into(),
+            },
+            &[(
+                NewChapter {
+                    id: "c".into(),
+                    spine_index: 0,
+                    manifest_item_id: "c".into(),
+                    resource_href: "c.xhtml".into(),
+                    title: "Chapter".into(),
+                },
+                vec![],
+            )],
+        )
+        .unwrap();
+        let snapshot = dir.join("projects/p/source.epub");
+        std::fs::create_dir_all(snapshot.parent().unwrap()).unwrap();
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&snapshot).unwrap());
+        zip.start_file(
+            "mimetype",
+            zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored),
+        )
+        .unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        zip.start_file("c.xhtml", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        write!(zip, "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Chapter</title></head><body>{body}</body></html>").unwrap();
+        zip.finish().unwrap();
+    }
+
+    fn run_chapter(dir: &std::path::Path, secret: CustomSecret) -> Vec<AiTranslationEventForTest> {
+        let provider = crate::services::ai::save_ai_custom_provider(
+            dir,
+            crate::services::ai::SaveCustomInput {
+                protocol: "openai".into(),
+                id: None,
+                name: "Small".into(),
+                base_url: secret.base_url,
+                api_key: Some(secret.api_key),
+                model: "small".into(),
+                context_window: None,
+                max_output_tokens: None,
+            },
+        )
+        .unwrap();
+        let (send, receive) = std::sync::mpsc::channel();
+        crate::services::ai_translate::start_ai_translation(
+            dir,
+            crate::services::ai_translate::StartTranslationInput {
+                chapter_id: "c".into(),
+                agent: format!("custom:{}", provider.id),
+                model: "small".into(),
+                consent: true,
+                previous_output: None,
+                current_instructions: None,
+                reasoning_effort: None,
+                improve_html: None,
+            },
+            move |event| {
+                let _ = send.send(event);
+            },
+        )
+        .unwrap();
+        let mut events = Vec::new();
+        loop {
+            let event = receive.recv_timeout(Duration::from_secs(5)).unwrap();
+            let terminal = matches!(event.kind.as_str(), "done" | "failed" | "cancelled");
+            events.push(event);
+            if terminal {
+                return events;
+            }
+        }
+    }
+
+    type AiTranslationEventForTest = crate::domain::AiTranslationEvent;
+
+    /// Opt-in run against a real local model, skipped in normal runs:
+    /// `SAGAR_LIVE_OPENAI_BASE=http://127.0.0.1:9931/v1 cargo test --lib live_chapter -- --ignored --nocapture`
+    #[test]
+    #[ignore = "needs a running local model server"]
+    fn live_chapter_translation_reaches_the_end() {
+        let Ok(base) = std::env::var("SAGAR_LIVE_OPENAI_BASE") else {
+            return;
+        };
+        let words = [
+            "river", "village", "bridge", "lantern", "market", "teacher", "monsoon", "temple",
+            "harbor", "letter", "garden", "window", "mountain", "festival", "kitchen",
+        ];
+        let body: String = (0..60)
+            .map(|i| {
+                format!(
+                    "<p id=\"p{i}\">On day {}, Mya walked past the <em>{}</em> and thought about the {}, remembering how her grandmother had described the {} during the long rains of her childhood.</p>",
+                    i + 1,
+                    words[i % 15],
+                    words[(i * 7) % 15],
+                    words[(i * 11) % 15]
+                )
+            })
+            .collect();
+        let dir = tempfile::tempdir().unwrap();
+        synthetic_chapter(dir.path(), &body);
+        let provider = crate::services::ai::save_ai_custom_provider(
+            dir.path(),
+            crate::services::ai::SaveCustomInput {
+                protocol: "openai".into(),
+                id: None,
+                name: "Live".into(),
+                base_url: base,
+                api_key: Some("local".into()),
+                model: std::env::var("SAGAR_LIVE_MODEL").unwrap_or_else(|_| "local".into()),
+                context_window: None,
+                max_output_tokens: None,
+            },
+        )
+        .unwrap();
+        let (send, receive) = std::sync::mpsc::channel();
+        crate::services::ai_translate::start_ai_translation(
+            dir.path(),
+            crate::services::ai_translate::StartTranslationInput {
+                chapter_id: "c".into(),
+                agent: format!("custom:{}", provider.id),
+                model: std::env::var("SAGAR_LIVE_MODEL").unwrap_or_else(|_| "local".into()),
+                consent: true,
+                previous_output: None,
+                current_instructions: None,
+                reasoning_effort: None,
+                improve_html: None,
+            },
+            move |event| {
+                let _ = send.send(event);
+            },
+        )
+        .unwrap();
+        let terminal = loop {
+            let event = receive.recv_timeout(Duration::from_secs(600)).unwrap();
+            if event.kind == "status" && event.message.starts_with("The model stopped") {
+                println!("{}", event.message);
+            }
+            if matches!(event.kind.as_str(), "done" | "failed" | "cancelled") {
+                break event;
+            }
+        };
+        println!("{}: {}", terminal.kind, terminal.message);
+        let html = terminal
+            .proposal_html
+            .or(terminal.partial_text)
+            .unwrap_or_default();
+        println!("paragraphs: {} of 60", html.matches("<p").count());
+        assert_eq!(terminal.kind, "done");
+        assert_eq!(html.matches("<p").count(), 60);
+    }
+
+    #[test]
+    fn a_model_that_stops_early_is_asked_for_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        synthetic_chapter(dir.path(), "<p>One</p><p>Two</p><p>Three</p>");
+        // Like a small model: each answer ends with "stop" before the chapter does.
+        let (secret, server) = mock_server_sequence(vec![
+            stream("<p>တစ်</p>", "stop"),
+            stream("<p>နှစ်</p>", "stop"),
+            stream("<p>သုံး</p>", "stop"),
+        ]);
+        let events = run_chapter(dir.path(), secret);
+        let terminal = events.last().unwrap();
+        assert_eq!(terminal.kind, "done", "{}", terminal.message);
+        assert_eq!(
+            terminal.proposal_html.as_deref(),
+            Some("<p>တစ်</p><p>နှစ်</p><p>သုံး</p>")
+        );
+        assert!(events.iter().any(|event| event.kind == "status"
+            && event.message == "The model stopped after 1 of 3 sections. Sending the rest…"));
+        let inputs: Vec<String> = server
+            .join()
+            .unwrap()
+            .iter()
+            .map(|body| {
+                let payload: Value = serde_json::from_str(body).unwrap();
+                payload["messages"][1]["content"]
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(
+            inputs,
+            vec![
+                "<p>One</p><p>Two</p><p>Three</p>",
+                "<p>Two</p><p>Three</p>",
+                "<p>Three</p>"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_model_that_stops_without_progress_fails_and_keeps_the_text() {
+        let dir = tempfile::tempdir().unwrap();
+        synthetic_chapter(dir.path(), "<p>One</p><p>Two</p>");
+        // The second answer adds no section.
+        let (secret, server) =
+            mock_server_sequence(vec![stream("<p>တစ်</p>", "stop"), stream("Done.", "stop")]);
+        let events = run_chapter(dir.path(), secret);
+        let terminal = events.last().unwrap();
+        assert_eq!(terminal.kind, "failed");
+        assert!(
+            terminal.message.contains("1 of 2 sections are translated"),
+            "{}",
+            terminal.message
+        );
+        // Retry receives everything returned and continues after section one.
+        assert_eq!(terminal.partial_text.as_deref(), Some("<p>တစ်</p>Done."));
+        assert_eq!(server.join().unwrap().len(), 2);
+    }
+
     #[test]
     fn chapter_translation_and_retry_preserve_snapshot_and_saved_draft() {
         use crate::storage::projects::{NewChapter, NewProject};
@@ -1166,6 +1499,8 @@ mod tests {
                         base_url: secret.base_url,
                         api_key: Some(secret.api_key),
                         model: "glm-test".into(),
+                        context_window: None,
+                        max_output_tokens: None,
                     },
                 )
                 .unwrap();
@@ -1254,6 +1589,8 @@ mod tests {
                     base_url: secret.base_url,
                     api_key: Some(secret.api_key),
                     model: "glm-test".into(),
+                    context_window: None,
+                    max_output_tokens: None,
                 },
             )
             .unwrap();

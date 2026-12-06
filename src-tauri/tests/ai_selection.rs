@@ -71,6 +71,8 @@ impl MockProvider {
                 api_key: "private-test-key".into(),
                 model: "m".into(),
                 created_at: "2026-10-15T00:00:00Z".into(),
+                context_window: None,
+                max_output_tokens: None,
             },
         )
         .expect("provider");

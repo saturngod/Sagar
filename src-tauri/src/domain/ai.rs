@@ -107,6 +107,85 @@ pub struct CustomProviderSummary {
     pub has_api_key: bool,
     pub created_at: String,
     pub updated_at: String,
+    pub limits: ProviderLimits,
+}
+
+/// Window used when nothing is known about a provider.
+pub const DEFAULT_CONTEXT_TOKENS: u32 = 4096;
+/// A model maximum is only a ceiling: servers often run with less, so an
+/// unconfirmed maximum is capped to this value.
+pub const UNCONFIRMED_CONTEXT_CAP: u32 = 8192;
+/// Output limit used when neither the user nor the server gave one.
+pub const DEFAULT_OUTPUT_CAP: u32 = 8192;
+
+/// What a server reported about its context window. Token counts and short
+/// identifiers only; never book content, URLs or secrets.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DetectedLimits {
+    pub context: Option<u32>,
+    pub output: Option<u32>,
+    /// `runtime` (what the server runs with) or `model_max` (the model's
+    /// trained maximum; the server may use less).
+    pub kind: Option<String>,
+    /// `llama_cpp` | `lm_studio` | `ollama` | `vllm` | `openrouter` | `gemini`.
+    pub source: Option<String>,
+    pub at: Option<String>,
+}
+
+/// Context-window settings for one custom provider, with the values Sagar
+/// will actually plan with.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderLimits {
+    /// The user's own value; `None` means Auto.
+    pub context_window: Option<u32>,
+    /// The user's own value; `None` means Auto.
+    pub max_output_tokens: Option<u32>,
+    pub detected_context: Option<u32>,
+    pub detected_output: Option<u32>,
+    pub detected_kind: Option<String>,
+    pub detected_source: Option<String>,
+    pub detected_at: Option<String>,
+    pub effective_context: u32,
+    pub effective_output: u32,
+    /// `user` | `detected` | `model_max` | `default`.
+    pub effective_source: String,
+}
+
+impl ProviderLimits {
+    /// Chooses the window in this order: the user's value, a detected
+    /// runtime value, a detected model maximum (capped, because the server
+    /// may run with less), then a safe default.
+    pub fn resolve(
+        context_window: Option<u32>,
+        max_output_tokens: Option<u32>,
+        detected: DetectedLimits,
+    ) -> Self {
+        let runtime = detected.kind.as_deref() == Some("runtime");
+        let (effective_context, effective_source) = match (context_window, detected.context) {
+            (Some(value), _) => (value, "user"),
+            (None, Some(value)) if runtime => (value, "detected"),
+            (None, Some(value)) => (value.min(UNCONFIRMED_CONTEXT_CAP), "model_max"),
+            (None, None) => (DEFAULT_CONTEXT_TOKENS, "default"),
+        };
+        let effective_output = max_output_tokens
+            .or(detected.output)
+            .unwrap_or_else(|| (effective_context / 2).min(DEFAULT_OUTPUT_CAP))
+            .min(effective_context)
+            .max(1);
+        ProviderLimits {
+            context_window,
+            max_output_tokens,
+            detected_context: detected.context,
+            detected_output: detected.output,
+            detected_kind: detected.kind,
+            detected_source: detected.source,
+            detected_at: detected.at,
+            effective_context,
+            effective_output,
+            effective_source: effective_source.to_string(),
+        }
+    }
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -210,4 +289,63 @@ pub struct AiHtmlFixEvent {
     pub partial_text: Option<String>,
     /// Short human-readable outcome; never contains book text or secrets.
     pub message: String,
+}
+
+#[cfg(test)]
+mod limits_tests {
+    use super::*;
+
+    fn detected(context: u32, kind: &str) -> DetectedLimits {
+        DetectedLimits {
+            context: Some(context),
+            output: None,
+            kind: Some(kind.into()),
+            source: Some("llama_cpp".into()),
+            at: Some("2026-12-05T00:00:00Z".into()),
+        }
+    }
+
+    #[test]
+    fn user_value_wins_over_detection() {
+        let limits = ProviderLimits::resolve(Some(8192), None, detected(4096, "runtime"));
+        assert_eq!(limits.effective_context, 8192);
+        assert_eq!(limits.effective_source, "user");
+        assert_eq!(limits.effective_output, 4096);
+        assert_eq!(limits.detected_context, Some(4096));
+    }
+
+    #[test]
+    fn detected_runtime_value_is_used_as_is() {
+        let limits = ProviderLimits::resolve(None, None, detected(262_144, "runtime"));
+        assert_eq!(limits.effective_context, 262_144);
+        assert_eq!(limits.effective_source, "detected");
+        assert_eq!(limits.effective_output, DEFAULT_OUTPUT_CAP);
+    }
+
+    #[test]
+    fn model_maximum_is_capped_because_the_server_may_use_less() {
+        let limits = ProviderLimits::resolve(None, None, detected(262_144, "model_max"));
+        assert_eq!(limits.effective_context, UNCONFIRMED_CONTEXT_CAP);
+        assert_eq!(limits.effective_source, "model_max");
+    }
+
+    #[test]
+    fn nothing_known_uses_the_safe_default() {
+        let limits = ProviderLimits::resolve(None, None, DetectedLimits::default());
+        assert_eq!(limits.effective_context, DEFAULT_CONTEXT_TOKENS);
+        assert_eq!(limits.effective_output, DEFAULT_CONTEXT_TOKENS / 2);
+        assert_eq!(limits.effective_source, "default");
+    }
+
+    #[test]
+    fn output_never_exceeds_the_window() {
+        let limits = ProviderLimits::resolve(Some(4096), Some(10_000), DetectedLimits::default());
+        assert_eq!(limits.effective_output, 4096);
+        let detected_output = DetectedLimits {
+            output: Some(65_536),
+            ..detected(1_048_576, "runtime")
+        };
+        let limits = ProviderLimits::resolve(None, None, detected_output);
+        assert_eq!(limits.effective_output, 65_536);
+    }
 }

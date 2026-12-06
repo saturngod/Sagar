@@ -3,6 +3,7 @@
 
 pub mod ai;
 pub mod ai_chat;
+pub mod ai_limits;
 pub mod ai_selection;
 pub mod ai_translate;
 pub mod authoring;

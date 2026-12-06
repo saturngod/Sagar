@@ -7,6 +7,7 @@ import type {
   CliCheckResult,
   CustomProviderSummary,
   CustomTestResult,
+  LimitDetection,
   TranslationModelList,
   TranslationSelection,
 } from "../../types/ai";
@@ -37,6 +38,10 @@ export async function saveAiCustomProvider(input: {
   baseUrl: string;
   apiKey?: string | null;
   model: string;
+  /** Tokens; null means Auto. */
+  contextWindow: number | null;
+  /** Tokens; null means Auto. */
+  maxOutputTokens: number | null;
 }): Promise<CustomProviderSummary> {
   try {
     return await invoke<CustomProviderSummary>("save_ai_custom_provider", {
@@ -46,6 +51,8 @@ export async function saveAiCustomProvider(input: {
       baseUrl: input.baseUrl,
       apiKey: input.apiKey ?? null,
       model: input.model,
+      contextWindow: input.contextWindow,
+      maxOutputTokens: input.maxOutputTokens,
     });
   } catch (error) {
     throw toCommandError(error);
@@ -63,6 +70,15 @@ export async function deleteAiCustomProvider(id: string): Promise<void> {
 export async function testAiCustomProvider(id: string): Promise<CustomTestResult> {
   try {
     return await invoke<CustomTestResult>("test_ai_custom_provider", { id });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+/** Asks the provider's server for its context window. Sends no book text. */
+export async function detectAiCustomLimits(id: string): Promise<LimitDetection> {
+  try {
+    return await invoke<LimitDetection>("detect_ai_custom_limits", { id });
   } catch (error) {
     throw toCommandError(error);
   }

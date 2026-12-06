@@ -9,7 +9,8 @@ mod project;
 pub use ai::{
     AiHtmlFixEvent, AiHtmlFixStart, AiProviderList, AiTranslationEvent, AiTranslationStart,
     CliCheckResult, CliProviderId, CliProviderStatus, CustomProviderSummary, CustomTestResult,
-    TranslationModel, TranslationModelList, TranslationSelection,
+    DEFAULT_OUTPUT_CAP, DetectedLimits, ProviderLimits, TranslationModel, TranslationModelList,
+    TranslationSelection,
 };
 pub use chapter::{
     BlockView, ChapterContent, ChapterDocument, ChapterImage, ChapterReview, ExportOutcome,

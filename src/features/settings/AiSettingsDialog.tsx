@@ -5,6 +5,7 @@ import { useTranslation } from "../../lib/i18n";
 import {
   checkAiCli,
   deleteAiCustomProvider,
+  detectAiCustomLimits,
   listAiProviders,
   saveAiCustomProvider,
   testAiCustomProvider,
@@ -16,10 +17,19 @@ import type {
   CliCheckResult,
   CustomProviderSummary,
   CustomTestResult,
+  LimitDetection,
 } from "../../types/ai";
 import { UpdateSettings } from "../updates/UpdateControls";
 import { type AppearancePreferences, AppearanceSettings } from "./AppearanceSettings";
 import { ContentServerSettings } from "./ContentServerSettings";
+import {
+  CONTEXT_PRESETS,
+  contextWarning,
+  describeContext,
+  describeOutput,
+  formatTokens,
+  parseTokens,
+} from "./providerLimits";
 import { SagarNetSettings } from "./SagarNetSettings";
 import { TranslationModelSection } from "./TranslationModelSection";
 import { TranslationSkillsSettings } from "./TranslationSkillsSettings";
@@ -36,6 +46,9 @@ type CustomFormState = {
   baseUrl: string;
   model: string;
   apiKey: string;
+  /** Text of the token fields; blank means Auto. */
+  contextWindow: string;
+  maxOutputTokens: string;
   fieldErrors: Record<string, string>;
   saving: boolean;
 };
@@ -47,6 +60,8 @@ const emptyForm: CustomFormState = {
   baseUrl: "",
   model: "",
   apiKey: "",
+  contextWindow: "",
+  maxOutputTokens: "",
   fieldErrors: {},
   saving: false,
 };
@@ -93,6 +108,8 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
   const [checkResults, setCheckResults] = useState<Record<string, CliCheckResult>>({});
   const [testing, setTesting] = useState<Record<string, boolean>>({});
   const [testResults, setTestResults] = useState<Record<string, CustomTestResult>>({});
+  const [detecting, setDetecting] = useState<Record<string, boolean>>({});
+  const [detectResults, setDetectResults] = useState<Record<string, LimitDetection>>({});
   const [form, setForm] = useState<CustomFormState>(emptyForm);
   const [formOpen, setFormOpen] = useState(false);
   const [tab, setTab] = useState<
@@ -208,6 +225,14 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
       baseUrl: provider.baseUrl,
       model: provider.model,
       apiKey: "",
+      contextWindow:
+        provider.limits.contextWindow === null
+          ? ""
+          : String(provider.limits.contextWindow),
+      maxOutputTokens:
+        provider.limits.maxOutputTokens === null
+          ? ""
+          : String(provider.limits.maxOutputTokens),
       fieldErrors: {},
       saving: false,
     });
@@ -225,6 +250,16 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
         return ["apiKey", "Enter an API key."];
       case "invalid_model":
         return ["model", "Enter a model name of 1–128 characters."];
+      case "invalid_context_window":
+        return [
+          "contextWindow",
+          "Enter a context window between 1,024 and 10,000,000 tokens, or leave it blank for Auto.",
+        ];
+      case "invalid_max_output":
+        return [
+          "maxOutputTokens",
+          "Enter a maximum output of at least 256 tokens, no larger than the context window, or leave it blank for Auto.",
+        ];
       default:
         return null;
     }
@@ -232,19 +267,45 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
 
   async function handleSaveForm() {
     setActionError(null);
+    const contextWindow = parseTokens(form.contextWindow);
+    const maxOutputTokens = parseTokens(form.maxOutputTokens);
+    if (contextWindow === undefined || maxOutputTokens === undefined) {
+      setForm((current) => ({
+        ...current,
+        fieldErrors: {
+          ...(contextWindow === undefined
+            ? {
+                contextWindow:
+                  "Enter a whole number of tokens, or leave it blank for Auto.",
+              }
+            : {}),
+          ...(maxOutputTokens === undefined
+            ? {
+                maxOutputTokens:
+                  "Enter a whole number of tokens, or leave it blank for Auto.",
+              }
+            : {}),
+        },
+      }));
+      return;
+    }
     setForm((current) => ({ ...current, fieldErrors: {}, saving: true }));
     try {
-      await saveAiCustomProvider({
+      const saved = await saveAiCustomProvider({
         id: form.editingId ?? undefined,
         name: form.name,
         protocol: form.protocol,
         baseUrl: form.baseUrl,
         apiKey: form.apiKey === "" ? null : form.apiKey,
         model: form.model,
+        contextWindow,
+        maxOutputTokens,
       });
       setForm(emptyForm);
       setFormOpen(false);
       loadProviders();
+      // Check the server's window in the background; saving never waits on it.
+      void handleDetect(saved.id);
     } catch (error) {
       const mapped = error instanceof CommandError ? fieldErrorFor(error.code) : null;
       if (mapped) {
@@ -308,6 +369,37 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
       );
     } finally {
       setTesting((current) => ({ ...current, [id]: false }));
+    }
+  }
+
+  async function handleDetect(id: string) {
+    setDetecting((current) => ({ ...current, [id]: true }));
+    try {
+      const result = await detectAiCustomLimits(id);
+      setDetectResults((current) => ({ ...current, [id]: result }));
+      setProviders((current) =>
+        current
+          ? {
+              ...current,
+              custom: current.custom.map((provider) =>
+                provider.id === id ? result.provider : provider,
+              ),
+            }
+          : current,
+      );
+    } catch (error) {
+      setDetectResults((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+      setActionError(
+        error instanceof CommandError
+          ? error.message
+          : "The context window could not be checked.",
+      );
+    } finally {
+      setDetecting((current) => ({ ...current, [id]: false }));
     }
   }
 
@@ -432,6 +524,62 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
             ) : null}
           </label>
         </div>
+        <div className="provider-form__pair">
+          <label className="form-field">
+            <span>{t("Context window (tokens)")}</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              list="context-window-presets"
+              value={form.contextWindow}
+              placeholder={t("Auto")}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, contextWindow: event.target.value }))
+              }
+              aria-invalid={form.fieldErrors.contextWindow !== undefined}
+              aria-describedby="context-window-hint"
+            />
+            <datalist id="context-window-presets">
+              {CONTEXT_PRESETS.map((value) => (
+                <option key={value} value={value}>
+                  {formatTokens(value)}
+                </option>
+              ))}
+            </datalist>
+            {form.fieldErrors.contextWindow ? (
+              <span className="form-field__error">
+                {t(form.fieldErrors.contextWindow)}
+              </span>
+            ) : null}
+          </label>
+          <label className="form-field">
+            <span>{t("Max output (tokens)")}</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={form.maxOutputTokens}
+              placeholder={t("Auto")}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  maxOutputTokens: event.target.value,
+                }))
+              }
+              aria-invalid={form.fieldErrors.maxOutputTokens !== undefined}
+              aria-describedby="context-window-hint"
+            />
+            {form.fieldErrors.maxOutputTokens ? (
+              <span className="form-field__error">
+                {t(form.fieldErrors.maxOutputTokens)}
+              </span>
+            ) : null}
+          </label>
+        </div>
+        <span className="form-field__hint" id="context-window-hint">
+          {t(
+            "Leave blank for Auto: after saving, Sagar asks the server how much text one request can hold. No book text is sent.",
+          )}
+        </span>
         <div className="button-row dialog__actions">
           <button
             type="button"
@@ -870,7 +1018,22 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
                                     <dd>
                                       {provider.hasApiKey ? t("key saved") : t("no key")}
                                     </dd>
+                                    <dt>{t("Context window")}</dt>
+                                    <dd>{describeContext(provider.limits, t)}</dd>
+                                    <dt>{t("Max output")}</dt>
+                                    <dd>{describeOutput(provider.limits, t)}</dd>
                                   </dl>
+                                  {contextWarning(provider.limits, t) ? (
+                                    <p className="provider-row__warning" role="alert">
+                                      <Icon name="keep" />
+                                      {contextWarning(provider.limits, t)}
+                                    </p>
+                                  ) : null}
+                                  {detectResults[provider.id] ? (
+                                    <p className="provider-row__detect" role="status">
+                                      {t(detectResults[provider.id].message)}
+                                    </p>
+                                  ) : null}
                                   {confirmDelete === provider.id ? (
                                     <div className="provider-row__confirm">
                                       <p className="provider-row__confirm-label">
@@ -909,6 +1072,24 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
                                       >
                                         <Icon name="edit" />
                                         {t("Edit")}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn btn--small"
+                                        disabled={detecting[provider.id] ?? false}
+                                        aria-label={`${t("Detect context window")} · ${provider.name}`}
+                                        title={t(
+                                          "Ask the server how much text one request can hold",
+                                        )}
+                                        onClick={() => void handleDetect(provider.id)}
+                                      >
+                                        <Icon
+                                          name="search"
+                                          spin={detecting[provider.id] ?? false}
+                                        />
+                                        {detecting[provider.id]
+                                          ? t("Detecting…")
+                                          : t("Detect context window")}
                                       </button>
                                       <button
                                         type="button"

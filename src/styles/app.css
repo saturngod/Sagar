@@ -3092,6 +3092,29 @@ button {
 .provider-row__detail-actions {
   justify-content: flex-start;
 }
+.provider-row__warning,
+.provider-row__detect {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}
+.provider-row__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-control);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+.provider-row__warning .icon {
+  flex: none;
+  margin-top: 2px;
+}
+.provider-row__detect {
+  color: var(--color-text-muted);
+}
 .provider-form {
   display: flex;
   flex-direction: column;

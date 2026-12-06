@@ -201,6 +201,7 @@ pub fn run() {
             commands::save_ai_custom_provider,
             commands::delete_ai_custom_provider,
             commands::test_ai_custom_provider,
+            commands::detect_ai_custom_limits,
             commands::list_translation_models,
             commands::get_translation_selection,
             commands::set_translation_selection,
