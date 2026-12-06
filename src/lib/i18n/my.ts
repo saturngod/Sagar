@@ -300,6 +300,12 @@ export const my: Record<string, string> = {
   "Applied to every AI translation in this book, together with the current run's instructions. Use this for consistent names, terminology and writing style.":
     "ဤစာအုပ်၏ AI ဘာသာပြန်မှုတိုင်းတွင် လက်ရှိအကြိမ်၏ ညွှန်ကြားချက်များနှင့်အတူ သုံးပါသည်။ အမည်၊ ဝေါဟာရနှင့် ရေးဟန် တစ်သမတ်တည်းရှိရန် သုံးပါ။",
   "Use these character names consistently…": "ဤဇာတ်ကောင်အမည်များကို တစ်သမတ်တည်း သုံးပါ…",
+  "Langdon -> လန်ဒန်\nKirsch -> ကာ့ရှ်\nKeep dialogue natural and formal prose for narration.":
+    "Langdon -> လန်ဒန်\nKirsch -> ကာ့ရှ်\nစကားပြောကို သဘာဝကျကျ၊ ဇာတ်ကြောင်းကို စာဆန်ဆန် ရေးပါ။",
+  "Glossary: write one term per line as original -> translation. You can also write original = translation, or “Use translation for original”.":
+    "ဝေါဟာရစာရင်း- တစ်ကြောင်းလျှင် ဝေါဟာရတစ်ခုကို မူရင်း -> ဘာသာပြန် ပုံစံဖြင့် ရေးပါ။ မူရင်း = ဘာသာပြန် သို့မဟုတ် “Use ဘာသာပြန် for မူရင်း” ဟုလည်း ရေးနိုင်သည်။",
+  "General AI models get every line. Translation models such as Hy-MT follow only glossary lines: Sagar puts each term into the chapter text before sending it, and leaves out the other lines. The translation dialog shows how many terms a chapter uses.":
+    "အထွေထွေ AI မော်ဒယ်များသည် စာကြောင်းအားလုံးကို ရရှိသည်။ Hy-MT ကဲ့သို့ ဘာသာပြန် မော်ဒယ်များသည် ဝေါဟာရစာကြောင်းများကိုသာ လိုက်နာသည်- Sagar က ဝေါဟာရတစ်ခုစီကို မပို့မီ အခန်းစာသားထဲ ထည့်ပေးပြီး အခြားစာကြောင်းများကို မပို့ပါ။ အခန်းတစ်ခုတွင် ဝေါဟာရ မည်မျှ သုံးသည်ကို ဘာသာပြန် dialog တွင် ပြသည်။",
   "Saved locally. Sent to the selected agent only when you generate a translation; not included in the exported EPUB.":
     "ဤကွန်ပျူတာတွင် သိမ်းပါသည်။ ဘာသာပြန်မှု စတင်မှသာ ရွေးထားသော အကူထံ ပို့ပါသည်။ ထုတ်ယူမည့် EPUB တွင် မပါဝင်ပါ။",
   "API request details": "API တောင်းဆိုမှု အသေးစိတ်",

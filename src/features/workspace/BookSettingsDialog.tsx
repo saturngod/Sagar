@@ -810,7 +810,9 @@ export function BookSettingsDialog({
                       value={settings.instructions}
                       maxLength={20000}
                       disabled={saving || readingCover}
-                      placeholder={t("Use these character names consistently…")}
+                      placeholder={t(
+                        "Langdon -> လန်ဒန်\nKirsch -> ကာ့ရှ်\nKeep dialogue natural and formal prose for narration.",
+                      )}
                       onChange={(event) => update("instructions", event.target.value)}
                     />
                   </label>
@@ -822,6 +824,19 @@ export function BookSettingsDialog({
                     <p className="dialog__muted">
                       {t(
                         "Applied to every AI translation in this book, together with the current run's instructions. Use this for consistent names, terminology and writing style.",
+                      )}
+                    </p>
+                    <p className="dialog__muted">
+                      {t(
+                        "Glossary: write one term per line as original -> translation. You can also write original = translation, or “Use translation for original”.",
+                      )}
+                    </p>
+                    <pre className="book-settings__example" lang="my">
+                      {"Langdon -> လန်ဒန်\nKirsch -> ကာ့ရှ်\nGuggenheim Museum -> ဂူဂင်ဟိုင်း ပြတိုက်"}
+                    </pre>
+                    <p className="dialog__muted">
+                      {t(
+                        "General AI models get every line. Translation models such as Hy-MT follow only glossary lines: Sagar puts each term into the chapter text before sending it, and leaves out the other lines. The translation dialog shows how many terms a chapter uses.",
                       )}
                     </p>
                     <p className="dialog__muted">

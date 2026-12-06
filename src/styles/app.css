@@ -3168,6 +3168,19 @@ button {
   color: var(--color-text-muted);
   padding: var(--space-2) 0;
 }
+.book-settings__example {
+  margin: var(--space-2) 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-book);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
 .settings-help summary .icon {
   vertical-align: middle;
   margin-inline-end: var(--space-2);
