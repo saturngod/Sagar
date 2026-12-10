@@ -3092,6 +3092,29 @@ button {
 .provider-row__detail-actions {
   justify-content: flex-start;
 }
+/* On-device models: download progress and the Hugging Face token field. */
+.local-model__progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-2) calc(var(--space-2) + 24px);
+  font-size: var(--text-sm);
+}
+.local-model__progress progress {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  accent-color: var(--color-accent);
+}
+.local-model__token {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.local-model__license {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+}
 .provider-row__warning,
 .provider-row__detect {
   margin: 0 0 var(--space-2);

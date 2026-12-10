@@ -1030,6 +1030,8 @@ pub fn test_ai_custom_provider(data_dir: &Path, id: &str) -> Result<CustomTestRe
 pub(crate) enum TranslationAgent {
     Cli(CliProviderId),
     Custom(String),
+    /// A model that runs on this computer (VoxNexus-MT).
+    Local,
 }
 
 impl TranslationAgent {
@@ -1042,6 +1044,9 @@ impl TranslationAgent {
             }
             return Some(TranslationAgent::Custom(id.to_string()));
         }
+        if trimmed == super::local_mt::LOCAL_AGENT {
+            return Some(TranslationAgent::Local);
+        }
         CliProviderId::parse(trimmed).map(TranslationAgent::Cli)
     }
 
@@ -1050,6 +1055,7 @@ impl TranslationAgent {
         match self {
             TranslationAgent::Cli(id) => id.as_str().to_string(),
             TranslationAgent::Custom(id) => format!("custom:{id}"),
+            TranslationAgent::Local => super::local_mt::LOCAL_AGENT.to_string(),
         }
     }
 }
@@ -1632,7 +1638,10 @@ pub fn validate_reasoning_effort(
     if !valid_effort_token(effort) {
         return Err(invalid());
     }
-    let supported = if agent == "agy" {
+    let supported = if agent == super::local_mt::LOCAL_AGENT {
+        // On-device models have no effort setting.
+        Some(Vec::new())
+    } else if agent == "agy" {
         Some(vec!["low".into(), "medium".into(), "high".into()])
     } else if agent == "claude_code" {
         Some(claude_efforts(model))
@@ -1944,6 +1953,35 @@ pub fn list_translation_models(
                 message,
             })
         }
+        TranslationAgent::Local => {
+            let list = super::local_mt::list_local_models(data_dir);
+            let models: Vec<TranslationModel> = list
+                .models
+                .iter()
+                .filter(|model| model.installed)
+                .map(|model| TranslationModel {
+                    id: model.id.clone(),
+                    label: model.label.clone(),
+                    detail: Some(format!(
+                        "On this computer · {} languages · sends no instructions",
+                        model.languages
+                    )),
+                    reasoning_efforts: Some(Vec::new()),
+                })
+                .collect();
+            if models.is_empty() {
+                return Err(AppError::new(
+                    "models_unavailable",
+                    "No on-device model is downloaded yet. Download VoxNexus-MT in Settings → Providers.",
+                ));
+            }
+            Ok(TranslationModelList {
+                agent: super::local_mt::LOCAL_AGENT.to_string(),
+                source: "live".to_string(),
+                models,
+                message: "Models downloaded to this computer.".to_string(),
+            })
+        }
         TranslationAgent::Custom(id) => {
             let secret = ai_providers::get_secret(&conn, &id)?;
             match fetch_api_models(&secret.base_url, &secret.api_key, &secret.protocol) {
@@ -2004,6 +2042,10 @@ pub fn set_translation_selection(
     if let TranslationAgent::Custom(id) = &parsed {
         // The referenced provider must still exist.
         ai_providers::get_secret(&conn, id)?;
+    }
+    if matches!(parsed, TranslationAgent::Local) {
+        // The model must be downloaded before it can be chosen.
+        super::local_mt::installed_model(data_dir, &model)?;
     }
     let effort = validate_reasoning_effort(data_dir, &parsed.key(), &model, reasoning_effort)?;
     let now = chrono::Utc::now().to_rfc3339();

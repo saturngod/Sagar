@@ -16,6 +16,14 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+# Builds the vendored voxnexus-mt engine (feature `local-mt`).
+cmake = "0.1.58"
+
+[features]
+default = ["local-mt"]
+# On-device translation with VoxNexus-MT. The engine is compiled in; the
+# model is downloaded or imported by the user and never bundled.
+local-mt = []
 
 [dependencies]
 axum = "0.8"

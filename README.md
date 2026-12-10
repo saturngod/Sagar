@@ -25,6 +25,7 @@ The Sagarwar client will be implemented separately.
 ## Development (Bun + Rust)
 
 ```bash
+git submodule update --init --depth 1   # on-device translation engine
 bun install
 bun tauri dev        # run the desktop app in development mode
 bun run check        # Biome lint + TypeScript + frontend build
@@ -35,6 +36,11 @@ cargo clippy --all-targets -- -D warnings
 
 Requires the **Tauri** **2** **prerequisites** for your OS (see
 [https://v2.tauri.app/start/prerequisites/](https://v2.tauri.app/start/prerequisites/) ).
+Building also needs **CMake** 3.14+ and a C/C++17 compiler: the on-device
+translation engine ([voxnexus-mt.cpp](https://github.com/VoxNexusAI/voxnexus-mt.cpp),
+MIT, in `src-tauri/vendor`) is compiled into the app. Build without it with
+`cargo build --no-default-features` (the on-device model then reports that the
+engine is not included).
 
 ## Release (version tags)
 
@@ -144,3 +150,25 @@ for these runs.
 ![](./assets/screen3.png)
 It allow to copy and paste in your MS Word , too.
 ![](./assets/screen4.png)
+
+### On-device model (VoxNexus-MT)
+
+Sagar can also translate on this computer with
+[VoxNexus-MT 0.6B](https://huggingface.co/voxnexusai/VoxNexus-MT-0.6B-GGUF)
+(33 languages, including Burmese). The engine is part of Sagar; the 346 MB
+model is not bundled. In Settings → Providers → On-device models:
+
+1. Open the model page, sign in to Hugging Face and accept the model's license
+   (the repository is gated), then create a read access token.
+2. Save the token (it is kept in the system credential store) and choose
+   **Download**, or download the `.gguf` yourself and choose **Import file**.
+   Both are checked against the published SHA-256.
+3. Select **On-device model (VoxNexus-MT)** in Settings → Model.
+
+This model takes no instructions. Sagar sends each paragraph on its own as a
+Markdown line (emphasis, bold and links marked; images and note references kept
+aside), then writes the translated Markdown back into the chapter's original
+XHTML. Book Settings instructions, glossary and skills are not used, and only
+whole-chapter translation is supported. Nothing leaves the computer while it
+translates. VoxNexus-MT has its own license (VoxNexus MT Community License and
+Gemma Terms of Use); read it on the model page before non-personal use.

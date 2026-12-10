@@ -157,3 +157,33 @@ export type AiHtmlFixEvent = {
   partialText: string | null;
   message: string;
 };
+
+/** An on-device translation model (VoxNexus-MT). No paths or secrets. */
+export type LocalModelStatus = {
+  id: string;
+  label: string;
+  fileName: string;
+  approxBytes: number;
+  installed: boolean;
+  installedBytes: number | null;
+  downloading: boolean;
+  languages: number;
+  pageUrl: string;
+  engineAvailable: boolean;
+};
+
+export type LocalModelList = {
+  models: LocalModelStatus[];
+  /** A Hugging Face access token is saved in the system credential store. */
+  hasToken: boolean;
+  engineAvailable: boolean;
+  engineVersion: string | null;
+};
+
+export type LocalModelDownloadEvent = {
+  id: string;
+  kind: "progress" | "verifying" | "done" | "failed" | "cancelled";
+  received: number;
+  total: number | null;
+  message: string;
+};

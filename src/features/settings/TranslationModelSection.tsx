@@ -8,6 +8,7 @@ import {
   setTranslationSelection,
 } from "../../lib/tauri/ai";
 import { CommandError } from "../../lib/tauri/errors";
+import { LOCAL_AGENT } from "../../lib/tauri/localModels";
 import type {
   CliProviderStatus,
   CustomProviderSummary,
@@ -25,6 +26,9 @@ export function agentLabel(
   cli: CliProviderStatus[],
   custom: CustomProviderSummary[],
 ) {
+  if (agent === LOCAL_AGENT) {
+    return "On-device model";
+  }
   const builtin = cli.find((provider) => provider.id === agent);
   if (builtin) {
     return builtin.label;
@@ -228,6 +232,7 @@ export function TranslationModelSection({ cli, custom }: TranslationModelSection
                 {provider.available ? "" : " (not installed)"}
               </option>
             ))}
+            <option value={LOCAL_AGENT}>{t("On-device model (VoxNexus-MT)")}</option>
             {custom.map((provider) => (
               <option key={provider.id} value={`custom:${provider.id}`}>
                 {provider.name} {t("(custom)")}
@@ -388,11 +393,13 @@ export function TranslationModelSection({ cli, custom }: TranslationModelSection
           </p>
         ) : null}
         <p className="dialog__muted" id="reasoning-effort-help">
-          {agent.startsWith("custom:") && customProtocol === "openai"
-            ? "Send the selected reasoning effort to your API provider. Available choices are overrides, not detected model capabilities. If the provider rejects a value, choose another level or Default to use its own setting."
-            : effortOptions.length === 0
-              ? "No adjustable effort levels are listed for this model. The provider default will be used."
-              : "Higher effort can take longer and use more tokens. Available levels depend on the model and provider."}
+          {agent === LOCAL_AGENT
+            ? "On-device models have no reasoning effort. They translate one paragraph at a time and receive no instructions."
+            : agent.startsWith("custom:") && customProtocol === "openai"
+              ? "Send the selected reasoning effort to your API provider. Available choices are overrides, not detected model capabilities. If the provider rejects a value, choose another level or Default to use its own setting."
+              : effortOptions.length === 0
+                ? "No adjustable effort levels are listed for this model. The provider default will be used."
+                : "Higher effort can take longer and use more tokens. Available levels depend on the model and provider."}
         </p>
         <p className="dialog__muted">
           {t(

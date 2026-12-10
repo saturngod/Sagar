@@ -1236,6 +1236,9 @@ impl ProviderJsonStream {
 pub(super) enum TranslationProvider {
     Cli(CliProviderId, PathBuf),
     Custom(crate::storage::ai_providers::CustomSecret),
+    /// An on-device model file. It translates chapters only: no
+    /// instructions, chat, HTML repair or improve runs.
+    Local,
 }
 
 impl TranslationProvider {
@@ -1243,8 +1246,12 @@ impl TranslationProvider {
     pub(super) fn limits(&self) -> Option<&crate::domain::ProviderLimits> {
         match self {
             Self::Custom(secret) => Some(&secret.limits),
-            Self::Cli(..) => None,
+            Self::Cli(..) | Self::Local => None,
         }
+    }
+
+    pub(super) fn is_local(&self) -> bool {
+        matches!(self, Self::Local)
     }
 
     /// True for a custom provider set to the Translation model prompt style.
@@ -1278,6 +1285,10 @@ impl TranslationProvider {
                     ));
                 }
                 Ok(Self::Custom(secret))
+            }
+            ai_settings::TranslationAgent::Local => {
+                // The model ID is checked when the run starts.
+                Ok(Self::Local)
             }
         }
     }
@@ -1339,8 +1350,17 @@ impl TranslationProvider {
             Self::Custom(secret) => super::custom_stream::run_with_status(
                 secret, model, request, effort, cancel, timeout, on_chunk, on_status,
             ),
+            Self::Local => Err(local_unsupported()),
         }
     }
+}
+
+/// On-device models only translate chapter text; they take no instructions.
+pub(super) fn local_unsupported() -> AppError {
+    AppError::new(
+        "unsupported_for_model",
+        "The on-device model only translates whole chapters. Choose another model in Settings → Translation Model for this.",
+    )
 }
 
 /// File (relative to the per-job work directory) that carries instructions for
@@ -1993,7 +2013,7 @@ pub fn plan_ai_translation(
     let agent = ai_settings::TranslationAgent::parse(agent).ok_or_else(|| {
         AppError::new(
             "invalid_agent",
-            "Choose Codex, OpenCode, Claude Code or a saved custom provider.",
+            "Choose Codex, OpenCode, Claude Code, an on-device model or a saved custom provider.",
         )
     })?;
     let current =
@@ -2002,6 +2022,25 @@ pub fn plan_ai_translation(
     let (source, body_html) = chapter_source(data_dir, &conn, chapter_id.trim())?;
     drop(conn);
     let provider = TranslationProvider::prepare(data_dir, &agent)?;
+    if provider.is_local() {
+        // One request per text line; nothing but the text is sent.
+        let instructions = !source.instructions.trim().is_empty() || !current.trim().is_empty();
+        let skills = crate::services::skills::guidance(
+            data_dir,
+            source.genre_skill_id.as_deref(),
+            source.language_skill_id.as_deref(),
+            &source.target_language,
+        );
+        return Ok(crate::domain::AiRunPlan {
+            translation_model: true,
+            parts: super::local_mt::planned_lines(&body_html).max(1),
+            sections: top_level_count(&body_html),
+            glossary_terms: 0,
+            glossary_terms_in_chapter: 0,
+            instructions_not_sent: instructions,
+            skills_not_sent: !skills.trim().is_empty(),
+        });
+    }
     let translation_model = provider.translation_model_prompt();
     let skills = if translation_model {
         crate::services::skills::guidance(
@@ -2057,7 +2096,7 @@ where
     let agent = ai_settings::TranslationAgent::parse(&input.agent).ok_or_else(|| {
         AppError::new(
             "invalid_agent",
-            "Choose Codex, OpenCode, Claude Code or a saved custom provider.",
+            "Choose Codex, OpenCode, Claude Code, an on-device model or a saved custom provider.",
         )
     })?;
     let model = ai_settings::validate_model(&input.model).map_err(|_| {
@@ -2098,6 +2137,33 @@ where
         String::new()
     };
     let provider = TranslationProvider::prepare(data_dir, &agent)?;
+    if provider.is_local() {
+        if improve_html.is_some() {
+            return Err(local_unsupported());
+        }
+        let model_path = super::local_mt::installed_model(data_dir, &model)?;
+        let source_language = source
+            .source_language
+            .clone()
+            .filter(|language| !language.trim().is_empty())
+            .ok_or_else(|| {
+                AppError::new(
+                    "source_language_required",
+                    "Set the book's source language in Book Settings. The on-device model needs to know it.",
+                )
+            })?;
+        drop(conn);
+        return start_local_translation(
+            model_path,
+            source_language,
+            source.target_language.clone(),
+            body_html,
+            snapshot_abs,
+            source.resource_href.clone(),
+            input.chapter_id.trim().to_string(),
+            emit,
+        );
+    }
     let chapter_prompt = ChapterPrompt::new(
         provider.translation_model_prompt(),
         source.source_language.clone(),
@@ -2343,6 +2409,110 @@ where
     Ok(AiTranslationStart { job_id })
 }
 
+/// Runs a chapter through the on-device model on a worker thread. The
+/// model gets one Markdown line at a time and no instructions; the answers
+/// are written back into the chapter's original XHTML.
+#[allow(clippy::too_many_arguments)]
+fn start_local_translation<F>(
+    model_path: PathBuf,
+    source_language: String,
+    target_language: String,
+    body_html: String,
+    snapshot_abs: PathBuf,
+    resource_href: String,
+    chapter_id: String,
+    emit: F,
+) -> Result<AiTranslationStart, AppError>
+where
+    F: Fn(AiTranslationEvent) + Send + 'static,
+{
+    let job_id = uuid::Uuid::new_v4().to_string();
+    let job = std::sync::Arc::new(ActiveJob {
+        cancel: AtomicBool::new(false),
+    });
+    lock_jobs()?.insert(job_id.clone(), std::sync::Arc::clone(&job));
+    let thread_job_id = job_id.clone();
+    std::thread::spawn(move || {
+        let send = |kind: &str, partial: Option<String>, message: String| {
+            emit(event(
+                &thread_job_id,
+                &chapter_id,
+                kind,
+                None,
+                partial,
+                message,
+            ));
+        };
+        send(
+            "started",
+            None,
+            "The on-device model started. Nothing leaves this computer.".to_string(),
+        );
+        send(
+            "status",
+            None,
+            "On-device model: each paragraph is sent on its own as Markdown, without instructions, glossary or skills.".to_string(),
+        );
+        let mut streamed = String::new();
+        let mut last_emit = Instant::now()
+            .checked_sub(STREAM_EMIT_INTERVAL)
+            .unwrap_or_else(Instant::now);
+        let mut last_status = last_emit;
+        let outcome = super::local_mt::translate_chapter(
+            &model_path,
+            &source_language,
+            &target_language,
+            &body_html,
+            &job.cancel,
+            |progress| match progress {
+                super::local_mt::ChapterProgress::Stream(text) => {
+                    streamed.clear();
+                    streamed.push_str(text);
+                    if last_emit.elapsed() >= STREAM_EMIT_INTERVAL {
+                        last_emit = Instant::now();
+                        send("stream", Some(streamed.clone()), String::new());
+                    }
+                }
+                super::local_mt::ChapterProgress::Lines { done, total } => {
+                    if done == total || last_status.elapsed() >= STREAM_EMIT_INTERVAL {
+                        last_status = Instant::now();
+                        send(
+                            "status",
+                            None,
+                            format!("Translated {done} of {total} paragraphs."),
+                        );
+                    }
+                }
+            },
+        )
+        .and_then(|html| validate_proposal(html.as_bytes()))
+        .map(|proposal| embed_proposal_images(&proposal, &snapshot_abs, &resource_href));
+        match outcome {
+            Err(error) if error.code == "translation_cancelled" => {
+                send("cancelled", None, error.message);
+            }
+            Err(error) => send("failed", Some(streamed), error.message),
+            Ok(proposal) => {
+                let mut done = event(
+                    &thread_job_id,
+                    &chapter_id,
+                    "done",
+                    None,
+                    None,
+                    "Proposal ready.".to_string(),
+                );
+                done.formatting_loss = formatting_loss(&body_html, &proposal);
+                done.proposal_html = Some(proposal);
+                emit(done);
+            }
+        }
+        if let Ok(mut jobs) = JOBS.lock() {
+            jobs.remove(&thread_job_id);
+        }
+    });
+    Ok(AiTranslationStart { job_id })
+}
+
 /// Starts an HTML-fix run over the user's current draft HTML after
 /// synchronous preflight (consent, agent, model, tool presence). Only
 /// execution is asynchronous; progress arrives through `emit`. The saved
@@ -2366,7 +2536,7 @@ where
     let agent = ai_settings::TranslationAgent::parse(&input.agent).ok_or_else(|| {
         AppError::new(
             "invalid_agent",
-            "Choose Codex, OpenCode, Claude Code or a saved custom provider.",
+            "Choose Codex, OpenCode, Claude Code, an on-device model or a saved custom provider.",
         )
     })?;
     let model = ai_settings::validate_model(&input.model)
@@ -2391,6 +2561,9 @@ where
         ));
     }
     let provider = TranslationProvider::prepare(data_dir, &agent)?;
+    if provider.is_local() {
+        return Err(local_unsupported());
+    }
 
     let job_id = uuid::Uuid::new_v4().to_string();
     let job = std::sync::Arc::new(ActiveJob {

@@ -18,6 +18,7 @@ import {
   listTranslationSkills,
 } from "../../lib/tauri/commands";
 import { CommandError } from "../../lib/tauri/errors";
+import { LOCAL_AGENT } from "../../lib/tauri/localModels";
 import type {
   AiProviderList,
   AiRunPlan,
@@ -738,18 +739,26 @@ export function AiGenerateDialog({
                       checked={consent}
                       onChange={(event) => setConsent(event.target.checked)}
                     />
-                    <span>
-                      {mode === "improve"
-                        ? t("Send this chapter’s translation to")
-                        : t("Send this chapter’s text to")}{" "}
-                      <strong>
-                        {agentLabel(selection.agent, providers.cli, providers.custom)}
-                      </strong>{" "}
-                      {selection.agent.startsWith("custom:")
-                        ? t("via API")
-                        : t("via installed tool")}
-                      .
-                    </span>
+                    {selection.agent === LOCAL_AGENT ? (
+                      <span>
+                        {t(
+                          "Translate this chapter on this computer with the on-device model. Each paragraph is sent to the model as Markdown, without instructions; nothing leaves this computer.",
+                        )}
+                      </span>
+                    ) : (
+                      <span>
+                        {mode === "improve"
+                          ? t("Send this chapter’s translation to")
+                          : t("Send this chapter’s text to")}{" "}
+                        <strong>
+                          {agentLabel(selection.agent, providers.cli, providers.custom)}
+                        </strong>{" "}
+                        {selection.agent.startsWith("custom:")
+                          ? t("via API")
+                          : t("via installed tool")}
+                        .
+                      </span>
+                    )}
                   </label>
                   {phase === "failed" && mode === "improve" ? (
                     <p className="dialog__muted">

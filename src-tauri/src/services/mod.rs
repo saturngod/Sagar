@@ -14,6 +14,8 @@ pub mod export;
 pub mod fonts;
 pub mod glossary;
 pub mod import;
+pub mod local_mt;
+pub mod local_mt_text;
 mod opencode_stream;
 pub mod projects;
 pub mod resources;

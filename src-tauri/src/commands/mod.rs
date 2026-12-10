@@ -914,3 +914,56 @@ pub fn sharing_availability() -> services::sharing::Availability {
 pub fn sharing_cancel_sign_in(state: tauri::State<'_, services::sharing::SharingSession>) {
     state.cancel_sign_in();
 }
+
+/// On-device models: what is downloaded, whether a Hugging Face token is
+/// saved, and whether this build includes the engine. Reads local state only.
+#[tauri::command]
+pub async fn list_local_models(
+    app: AppHandle,
+) -> Result<services::local_mt::LocalModelList, AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || Ok(services::local_mt::list_local_models(&data_dir))).await
+}
+
+/// Saves the Hugging Face access token in the system credential store, or
+/// removes it when `token` is empty.
+#[tauri::command]
+pub async fn set_hf_token(token: Option<String>) -> Result<(), AppError> {
+    run_blocking(move || services::local_mt::set_hf_token(token.as_deref())).await
+}
+
+/// Starts downloading an on-device model. Progress arrives as
+/// `local-model-download` events.
+#[tauri::command]
+pub async fn start_local_model_download(app: AppHandle, id: String) -> Result<(), AppError> {
+    let data_dir = app_data_dir(&app)?;
+    let emitter = app.clone();
+    run_blocking(move || {
+        services::local_mt::start_download(&data_dir, &id, move |event| {
+            let _ = emitter.emit("local-model-download", event);
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn cancel_local_model_download(id: String) -> Result<(), AppError> {
+    run_blocking(move || services::local_mt::cancel_download(&id)).await
+}
+
+/// Copies a model file the user chose into app storage after checking its
+/// checksum. The chosen file is only read.
+#[tauri::command]
+pub async fn import_local_model(app: AppHandle, id: String, path: String) -> Result<(), AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || {
+        services::local_mt::import_local_model(&data_dir, &id, std::path::Path::new(&path))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_local_model(app: AppHandle, id: String) -> Result<(), AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || services::local_mt::delete_local_model(&data_dir, &id)).await
+}

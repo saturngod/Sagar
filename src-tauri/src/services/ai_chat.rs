@@ -299,6 +299,9 @@ where
         &input.messages,
     );
     let provider = TranslationProvider::prepare(data_dir, &agent)?;
+    if provider.is_local() {
+        return Err(super::ai_translate::local_unsupported());
+    }
 
     // Preflight passed: the user's message becomes part of the saved
     // conversation, even if the run later fails or is stopped.

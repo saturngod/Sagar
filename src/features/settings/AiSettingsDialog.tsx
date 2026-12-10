@@ -25,6 +25,7 @@ import type {
 import { UpdateSettings } from "../updates/UpdateControls";
 import { type AppearancePreferences, AppearanceSettings } from "./AppearanceSettings";
 import { ContentServerSettings } from "./ContentServerSettings";
+import { LocalModelsSection } from "./LocalModelsSection";
 import {
   CONTEXT_PRESETS,
   contextWarning,
@@ -964,6 +965,8 @@ export function AiSettingsDialog({ onClose, appearance }: AiSettingsDialogProps)
                         })}
                       </ul>
                     </section>
+
+                    <LocalModelsSection />
 
                     <section
                       className="provider-section"

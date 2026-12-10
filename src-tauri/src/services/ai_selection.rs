@@ -452,7 +452,9 @@ fn validate_provider(data_dir: &Path, config: &mut repo::RunConfig) -> Result<()
         &config.model,
         config.reasoning_effort.as_deref(),
     )?;
-    ai_translate::TranslationProvider::prepare(data_dir, &agent)?;
+    if ai_translate::TranslationProvider::prepare(data_dir, &agent)?.is_local() {
+        return Err(ai_translate::local_unsupported());
+    }
     Ok(())
 }
 

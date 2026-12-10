@@ -1,0 +1,5 @@
+[submodule "src-tauri/vendor/voxnexus-mt.cpp"]
+	path = src-tauri/vendor/voxnexus-mt.cpp
+	url = https://github.com/VoxNexusAI/voxnexus-mt.cpp.git
+	branch = master
+	shallow = true
