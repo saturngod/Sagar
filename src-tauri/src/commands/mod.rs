@@ -915,21 +915,14 @@ pub fn sharing_cancel_sign_in(state: tauri::State<'_, services::sharing::Sharing
     state.cancel_sign_in();
 }
 
-/// On-device models: what is downloaded, whether a Hugging Face token is
-/// saved, and whether this build includes the engine. Reads local state only.
+/// On-device models: what is downloaded and whether this build includes the
+/// engine. Reads local state only.
 #[tauri::command]
 pub async fn list_local_models(
     app: AppHandle,
 ) -> Result<services::local_mt::LocalModelList, AppError> {
     let data_dir = app_data_dir(&app)?;
     run_blocking(move || Ok(services::local_mt::list_local_models(&data_dir))).await
-}
-
-/// Saves the Hugging Face access token in the system credential store, or
-/// removes it when `token` is empty.
-#[tauri::command]
-pub async fn set_hf_token(token: Option<String>) -> Result<(), AppError> {
-    run_blocking(move || services::local_mt::set_hf_token(token.as_deref())).await
 }
 
 /// Starts downloading an on-device model. Progress arrives as

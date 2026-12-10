@@ -174,8 +174,6 @@ export type LocalModelStatus = {
 
 export type LocalModelList = {
   models: LocalModelStatus[];
-  /** A Hugging Face access token is saved in the system credential store. */
-  hasToken: boolean;
   engineAvailable: boolean;
   engineVersion: string | null;
 };

@@ -158,12 +158,10 @@ Sagar can also translate on this computer with
 (33 languages, including Burmese). The engine is part of Sagar; the 346 MB
 model is not bundled. In Settings → Providers → On-device models:
 
-1. Open the model page, sign in to Hugging Face and accept the model's license
-   (the repository is gated), then create a read access token.
-2. Save the token (it is kept in the system credential store) and choose
-   **Download**, or download the `.gguf` yourself and choose **Import file**.
-   Both are checked against the published SHA-256.
-3. Select **On-device model (VoxNexus-MT)** in Settings → Model.
+1. Choose **Download** (no account or token needed; the file comes from
+   Sagar's GitHub release), or download the `.gguf` yourself and choose
+   **Import file**. Both are checked against the published SHA-256.
+2. Select **On-device model (VoxNexus-MT)** in Settings → Model.
 
 This model takes no instructions. Sagar sends each paragraph on its own as a
 Markdown line (emphasis, bold and links marked; images and note references kept

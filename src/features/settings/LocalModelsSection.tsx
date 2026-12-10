@@ -11,7 +11,6 @@ import {
   importLocalModel,
   listLocalModels,
   onLocalModelDownload,
-  setHfToken,
   startLocalModelDownload,
 } from "../../lib/tauri/localModels";
 import type { LocalModelDownloadEvent, LocalModelList } from "../../types/ai";
@@ -29,8 +28,8 @@ type Progress = { received: number; total: number | null; verifying: boolean };
 
 /**
  * Settings → Providers: on-device translation models. The engine ships with
- * Sagar; the model file is downloaded from Hugging Face (a gated repository,
- * so a token is needed) or imported from a file the user downloaded.
+ * Sagar; the model file is downloaded from Sagar's GitHub release (no
+ * account needed) or imported from a file the user downloaded.
  */
 export function LocalModelsSection({ onChanged }: { onChanged?: () => void }) {
   const { t } = useTranslation();
@@ -43,11 +42,6 @@ export function LocalModelsSection({ onChanged }: { onChanged?: () => void }) {
   >({});
   const [busy, setBusy] = useState<Record<string, string>>({});
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const [token, setToken] = useState("");
-  const [tokenSaving, setTokenSaving] = useState(false);
-  const [tokenMessage, setTokenMessage] = useState<{ ok: boolean; text: string } | null>(
-    null,
-  );
   const onChangedRef = useRef(onChanged);
   onChangedRef.current = onChanged;
 
@@ -169,27 +163,6 @@ export function LocalModelsSection({ onChanged }: { onChanged?: () => void }) {
     });
   }
 
-  async function handleSaveToken(remove: boolean) {
-    setTokenSaving(true);
-    setTokenMessage(null);
-    try {
-      await setHfToken(remove ? null : token.trim());
-      setToken("");
-      setTokenMessage({
-        ok: true,
-        text: remove ? t("Token removed.") : t("Token saved."),
-      });
-      load();
-    } catch (error) {
-      setTokenMessage({
-        ok: false,
-        text: errorText(error, "The token could not be saved."),
-      });
-    } finally {
-      setTokenSaving(false);
-    }
-  }
-
   return (
     <section className="provider-section" aria-labelledby="ai-local-heading">
       <div className="provider-section__header">
@@ -288,15 +261,9 @@ export function LocalModelsSection({ onChanged }: { onChanged?: () => void }) {
                       type="button"
                       className="icon-button provider-action"
                       aria-label={`${t("Download")} ${model.label}`}
-                      title={
-                        list.hasToken
-                          ? `${t("Download")} ${model.label}`
-                          : t("Add a Hugging Face token first")
-                      }
+                      title={`${t("Download")} ${model.label}`}
                       disabled={!list.engineAvailable || action !== undefined}
-                      onClick={() =>
-                        list.hasToken ? handleDownload(model.id) : setExpanded(model.id)
-                      }
+                      onClick={() => handleDownload(model.id)}
                     >
                       <Icon name="download" spin={action === "download"} />
                     </button>
@@ -346,68 +313,6 @@ export function LocalModelsSection({ onChanged }: { onChanged?: () => void }) {
                       </>
                     ) : null}
                   </dl>
-                  {!model.installed ? (
-                    <>
-                      <p className="dialog__muted">
-                        {t(
-                          "The model is gated on Hugging Face. Open the model page, sign in and accept its license, then create a read access token and save it here.",
-                        )}
-                      </p>
-                      <div className="local-model__token">
-                        <label className="form-field">
-                          <span>
-                            {t("Hugging Face access token")}
-                            {list.hasToken ? (
-                              <span className="form-field__hint">
-                                {t(" (saved — enter a new one to replace it)")}
-                              </span>
-                            ) : null}
-                          </span>
-                          <input
-                            type="password"
-                            value={token}
-                            autoComplete="off"
-                            spellCheck={false}
-                            placeholder="hf_…"
-                            onChange={(event) => {
-                              setToken(event.target.value);
-                              setTokenMessage(null);
-                            }}
-                          />
-                        </label>
-                        <div className="button-row provider-row__detail-actions">
-                          <button
-                            type="button"
-                            className="btn btn--small"
-                            disabled={tokenSaving || token.trim() === ""}
-                            onClick={() => void handleSaveToken(false)}
-                          >
-                            <Icon name="save" />
-                            {tokenSaving ? t("Saving…") : t("Save")}
-                          </button>
-                          {list.hasToken ? (
-                            <button
-                              type="button"
-                              className="btn btn--small"
-                              disabled={tokenSaving}
-                              onClick={() => void handleSaveToken(true)}
-                            >
-                              <Icon name="trash" />
-                              {t("Remove token")}
-                            </button>
-                          ) : null}
-                        </div>
-                        {tokenMessage ? (
-                          <p
-                            className="provider-row__detect"
-                            role={tokenMessage.ok ? "status" : "alert"}
-                          >
-                            {tokenMessage.text}
-                          </p>
-                        ) : null}
-                      </div>
-                    </>
-                  ) : null}
                   {confirmDelete === model.id ? (
                     <div className="provider-row__confirm">
                       <p className="provider-row__confirm-label">
@@ -450,15 +355,7 @@ export function LocalModelsSection({ onChanged }: { onChanged?: () => void }) {
                             type="button"
                             className="btn btn--small"
                             disabled={
-                              !list.engineAvailable ||
-                              !list.hasToken ||
-                              downloading ||
-                              action !== undefined
-                            }
-                            title={
-                              list.hasToken
-                                ? undefined
-                                : t("Add a Hugging Face token first")
+                              !list.engineAvailable || downloading || action !== undefined
                             }
                             onClick={() => handleDownload(model.id)}
                           >

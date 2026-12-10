@@ -148,7 +148,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::health_check,
             commands::list_local_models,
-            commands::set_hf_token,
             commands::start_local_model_download,
             commands::cancel_local_model_download,
             commands::import_local_model,

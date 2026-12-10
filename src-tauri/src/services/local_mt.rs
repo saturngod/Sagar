@@ -1,10 +1,10 @@
 //! On-device translation with small translation models (VoxNexus-MT).
 //!
 //! The engine (vendored voxnexus-mt.cpp) is compiled into Sagar; the model
-//! file is not. Users download it from Hugging Face in Settings → Providers
-//! (the repository is gated: they accept its license there and give Sagar an
-//! access token) or import a file they downloaded themselves. Either way the
-//! file is checked against its published SHA-256 before it is used.
+//! file is not. Users download it from Sagar's GitHub release in Settings →
+//! Providers (no account or token needed) or import a file they downloaded
+//! themselves. Either way the file is checked against its published SHA-256
+//! before it is used.
 //!
 //! These models take no instructions: each request is one short line of
 //! text plus a language pair. A chapter is therefore cut into Markdown lines
@@ -32,9 +32,10 @@ pub struct LocalModelSpec {
     pub id: &'static str,
     pub label: &'static str,
     pub file_name: &'static str,
+    /// Hugging Face repository with the model card and license.
     pub repo: &'static str,
-    /// The Hugging Face commit the checksum belongs to.
-    pub revision: &'static str,
+    /// Pinned, unauthenticated download location of the file.
+    pub download_url: &'static str,
     pub sha256: &'static str,
     /// Approximate size for the UI; the checksum is what is verified.
     pub approx_bytes: u64,
@@ -46,7 +47,7 @@ pub const LOCAL_MODELS: &[LocalModelSpec] = &[LocalModelSpec {
     label: "VoxNexus-MT 0.6B",
     file_name: "VoxNexus-MT-0.6B-Q4_0.gguf",
     repo: "voxnexusai/VoxNexus-MT-0.6B-GGUF",
-    revision: "a61ddc99b6387b86324195b47aae6de5e6f3f857",
+    download_url: "https://github.com/saturngod/Sagar/releases/download/v0.6.3/VoxNexus-MT-0.6B-Q4_0.gguf",
     sha256: "8e5bb02399d158d5d4ddf0f9a705115b60d8c2af4f301de43d2bcea7e2b9cd97",
     approx_bytes: 362_850_848,
     languages: 33,
@@ -59,8 +60,6 @@ const MAX_MODEL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const LINE_TOKEN_BUDGET: usize = 380;
 /// How often a cut-down retry may halve a part that is still too long.
 const MAX_SPLIT_DEPTH: usize = 4;
-const CREDENTIAL_SERVICE: &str = "Sagar-HuggingFace";
-const CREDENTIAL_KEY: &str = "access-token";
 
 pub fn model_spec(id: &str) -> Result<&'static LocalModelSpec, AppError> {
     LOCAL_MODELS
@@ -111,7 +110,7 @@ pub fn installed_model(data_dir: &Path, id: &str) -> Result<PathBuf, AppError> {
 }
 
 // ---------------------------------------------------------------------------
-// Status, token and file management
+// Status and file management
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -133,8 +132,6 @@ pub struct LocalModelStatus {
 #[serde(rename_all = "camelCase")]
 pub struct LocalModelList {
     pub models: Vec<LocalModelStatus>,
-    /// A Hugging Face access token is saved in the system credential store.
-    pub has_token: bool,
     pub engine_available: bool,
     pub engine_version: Option<String>,
 }
@@ -169,48 +166,8 @@ pub fn list_local_models(data_dir: &Path) -> LocalModelList {
         .collect();
     LocalModelList {
         models,
-        has_token: read_token().ok().flatten().is_some(),
         engine_available: engine_available(),
         engine_version: engine_version(),
-    }
-}
-
-fn credential_error(_: keyring::Error) -> AppError {
-    AppError::new(
-        "credential_store",
-        "The system credential store could not be used for the Hugging Face token.",
-    )
-}
-
-fn read_token() -> Result<Option<String>, AppError> {
-    match keyring::Entry::new(CREDENTIAL_SERVICE, CREDENTIAL_KEY)
-        .map_err(credential_error)?
-        .get_password()
-    {
-        Ok(value) => Ok(Some(value).filter(|value| !value.trim().is_empty())),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(error) => Err(credential_error(error)),
-    }
-}
-
-/// Saves (or, with `None`, removes) the Hugging Face access token.
-pub fn set_hf_token(token: Option<&str>) -> Result<(), AppError> {
-    let entry =
-        keyring::Entry::new(CREDENTIAL_SERVICE, CREDENTIAL_KEY).map_err(credential_error)?;
-    match token.map(str::trim).filter(|token| !token.is_empty()) {
-        Some(token) => {
-            if token.len() > 512 || token.chars().any(|c| c.is_control() || c.is_whitespace()) {
-                return Err(AppError::new(
-                    "invalid_token",
-                    "That does not look like a Hugging Face access token.",
-                ));
-            }
-            entry.set_password(token).map_err(credential_error)
-        }
-        None => match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(error) => Err(credential_error(error)),
-        },
     }
 }
 
@@ -340,26 +297,13 @@ pub struct LocalModelDownloadEvent {
     pub message: String,
 }
 
-fn download_url(spec: &LocalModelSpec) -> String {
-    format!(
-        "https://huggingface.co/{}/resolve/{}/{}",
-        spec.repo, spec.revision, spec.file_name
-    )
-}
-
-/// Starts downloading a model with the saved Hugging Face token. Progress
-/// and the outcome arrive through `emit`. No book content is involved.
+/// Starts downloading a model. Progress and the outcome arrive through
+/// `emit`. No book content is involved.
 pub fn start_download<F>(data_dir: &Path, id: &str, emit: F) -> Result<(), AppError>
 where
     F: Fn(LocalModelDownloadEvent) + Send + 'static,
 {
     let spec = *model_spec(id)?;
-    let token = read_token()?.ok_or_else(|| {
-        AppError::new(
-            "token_required",
-            "Add your Hugging Face access token first. The model is gated: accept its license on the model page, then create a read token.",
-        )
-    })?;
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let mut downloads = DOWNLOADS
@@ -387,7 +331,6 @@ where
         let outcome = download(
             &data_dir,
             &spec,
-            &token,
             &cancel,
             |received, total| event("progress", received, total, String::new()),
             || event("verifying", 0, None, "Checking the file…".into()),
@@ -430,7 +373,6 @@ pub fn cancel_download(id: &str) -> Result<(), AppError> {
 fn download(
     data_dir: &Path,
     spec: &LocalModelSpec,
-    token: &str,
     cancel: &AtomicBool,
     mut on_progress: impl FnMut(u64, Option<u64>),
     on_verify: impl FnOnce(),
@@ -440,35 +382,20 @@ fn download(
     std::fs::create_dir_all(&dir).map_err(|_| failed("The model folder could not be created."))?;
     let client = reqwest::blocking::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(20))
-        // Hugging Face redirects to its file CDN; reqwest drops the token
-        // when the host changes.
+        // GitHub release downloads redirect to its file CDN.
         .redirect(reqwest::redirect::Policy::limited(5))
         .user_agent(concat!("Sagar/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|_| failed("The download could not start."))?;
-    let mut response = client
-        .get(download_url(spec))
-        .bearer_auth(token)
-        .send()
-        .map_err(|_| {
-            failed("Hugging Face could not be reached. Check your connection and try again.")
-        })?;
+    let mut response = client.get(spec.download_url).send().map_err(|_| {
+        failed("The download server could not be reached. Check your connection and try again.")
+    })?;
     let status = response.status();
-    if status == reqwest::StatusCode::UNAUTHORIZED {
-        return Err(failed(
-            "Hugging Face did not accept the access token. Check the token, or create a new read token.",
-        ));
-    }
-    if status == reqwest::StatusCode::FORBIDDEN {
-        return Err(failed(
-            "Your Hugging Face account has no access to this model yet. Open the model page, accept the license while signed in, then download again.",
-        ));
-    }
     if !status.is_success() {
         return Err(AppError::new(
             "download_failed",
             format!(
-                "Hugging Face answered with status {}. Try again later.",
+                "The download server answered with status {}. Try again later.",
                 status.as_u16()
             ),
         ));
@@ -476,7 +403,7 @@ fn download(
     let total = response.content_length();
     if total.is_some_and(|total| total > MAX_MODEL_BYTES) {
         return Err(failed(
-            "The file on Hugging Face is far larger than expected.",
+            "The file on the download server is far larger than expected.",
         ));
     }
     let partial = partial_path(data_dir, spec);
@@ -503,7 +430,7 @@ fn download(
             received += read as u64;
             if received > MAX_MODEL_BYTES {
                 return Err(failed(
-                    "The file on Hugging Face is far larger than expected.",
+                    "The file on the download server is far larger than expected.",
                 ));
             }
             hasher.update(&buffer[..read]);
@@ -1076,9 +1003,10 @@ mod tests {
     }
 
     #[test]
-    fn downloads_are_pinned_to_the_checked_revision() {
+    fn downloads_are_pinned_to_a_https_release_file() {
         let spec = model_spec("voxnexus-mt-0.6b").unwrap();
-        assert!(download_url(spec).contains(spec.revision));
+        assert!(spec.download_url.starts_with("https://"));
+        assert!(spec.download_url.ends_with(spec.file_name));
         assert_eq!(spec.sha256.len(), 64);
     }
 }

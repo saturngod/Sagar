@@ -17,15 +17,6 @@ export async function listLocalModels(): Promise<LocalModelList> {
   }
 }
 
-/** Saves the Hugging Face token; null removes it. */
-export async function setHfToken(token: string | null): Promise<void> {
-  try {
-    await invoke("set_hf_token", { token });
-  } catch (error) {
-    throw toCommandError(error);
-  }
-}
-
 export async function startLocalModelDownload(id: string): Promise<void> {
   try {
     await invoke("start_local_model_download", { id });
