@@ -20,7 +20,21 @@ fn build_voxnexus() {
     println!("cargo:rerun-if-changed=vendor/voxnexus-mt.cpp/tools/voxnexus-mt/voxnexus-mt.cpp");
     println!("cargo:rerun-if-changed=vendor/voxnexus-mt.cpp/tools/voxnexus-mt/voxnexus-mt.h");
 
-    let out = cmake::Config::new("native/voxnexus")
+    // ggml uses std::filesystem, which Apple's libc++ only offers from macOS
+    // 10.15. The cmake/cc crates otherwise default x86_64 to 10.13, so raise
+    // the floor (matches bundle.macOS.minimumSystemVersion in tauri.conf.json).
+    println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
+    let mut config = cmake::Config::new("native/voxnexus");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        let current = std::env::var("MACOSX_DEPLOYMENT_TARGET").ok();
+        if current.as_deref().is_none_or(macos_version_below_10_15) {
+            // SAFETY: build scripts are single-threaded at this point; the
+            // value is read by the cc crate when it composes compiler flags.
+            unsafe { std::env::set_var("MACOSX_DEPLOYMENT_TARGET", "10.15") };
+            config.define("CMAKE_OSX_DEPLOYMENT_TARGET", "10.15");
+        }
+    }
+    let out = config
         .profile("Release")
         .build_target("sagar_voxnexus")
         .build();
@@ -50,6 +64,16 @@ fn build_voxnexus() {
         }
         _ => {}
     }
+}
+
+fn macos_version_below_10_15(version: &str) -> bool {
+    let mut parts = version
+        .trim()
+        .split('.')
+        .map(|p| p.parse::<u32>().unwrap_or(0));
+    let major = parts.next().unwrap_or(0);
+    let minor = parts.next().unwrap_or(0);
+    major < 10 || (major == 10 && minor < 15)
 }
 
 fn collect_lib_dirs(

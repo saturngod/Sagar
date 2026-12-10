@@ -27,3 +27,6 @@ dist-ssr
 # to src-tauri/sagarnet.json locally; the release workflow writes it from the
 # SAGARNET_CONFIG secret.
 src-tauri/sagarnet.json
+
+# Local translation model weights are too large for GitHub (100 MB limit).
+models/*.gguf
