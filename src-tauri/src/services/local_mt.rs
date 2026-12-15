@@ -825,6 +825,17 @@ pub fn planned_lines(body_html: &str) -> usize {
         .unwrap_or(0)
 }
 
+/// Appends one line to the live Markdown output. Lines of one block (split
+/// by `<br/>`) are separated by a line break; blocks are separated by a
+/// blank line, as Markdown paragraphs are.
+#[cfg_attr(not(feature = "local-mt"), allow(dead_code))]
+fn push_stream_line(stream: &mut String, first_in_block: bool, line: &str) {
+    if !stream.is_empty() {
+        stream.push_str(if first_in_block { "\n\n" } else { "\n" });
+    }
+    stream.push_str(line);
+}
+
 /// Translates a chapter body on this computer and returns the XHTML body.
 #[cfg(feature = "local-mt")]
 pub fn translate_chapter(
@@ -863,8 +874,9 @@ pub fn translate_chapter(
     for piece in &pieces {
         let Piece::Block(block) = piece else { continue };
         let mut lines = Vec::with_capacity(block.lines.len());
-        for line in &block.lines {
+        for (line_index, line) in block.lines.iter().enumerate() {
             if !text::TextBlock::line_needs_translation(line) {
+                push_stream_line(&mut stream, line_index == 0, line);
                 lines.push(line.clone());
                 continue;
             }
@@ -885,8 +897,7 @@ pub fn translate_chapter(
                 )?);
             }
             let answer = text::join_parts(&answers, target_language);
-            stream.push_str(&answer);
-            stream.push('\n');
+            push_stream_line(&mut stream, line_index == 0, &answer);
             lines.push(answer);
             done += 1;
             on_progress(ChapterProgress::Stream(&stream));
@@ -965,6 +976,20 @@ mod tests {
         let spec = model_spec("voxnexus-mt-0.6b").unwrap();
         assert!(!is_installed(dir.path(), spec));
         assert!(!partial_path(dir.path(), spec).exists());
+    }
+
+    #[test]
+    fn live_output_keeps_paragraph_breaks() {
+        let html = "<p>Hello long<br/>line</p>\n<p>Another one<br/><br/>more</p>";
+        let pieces = text::segment(html).expect("segment");
+        let mut stream = String::new();
+        for piece in &pieces {
+            let Piece::Block(block) = piece else { continue };
+            for (index, line) in block.lines.iter().enumerate() {
+                push_stream_line(&mut stream, index == 0, line);
+            }
+        }
+        assert_eq!(stream, "Hello long\nline\n\nAnother one\n\nmore");
     }
 
     #[test]
