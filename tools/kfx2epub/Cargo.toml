@@ -1,0 +1,11 @@
+[package]
+name = "kfx2epub"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Temporary test tool: convert a DRM-free KFX book to EPUB 3"
+
+[dependencies]
+zip = { version = "9.0.2", default-features = false, features = ["deflate"] }
+
+[workspace]

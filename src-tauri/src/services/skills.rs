@@ -5,9 +5,10 @@
 use crate::error::AppError;
 use std::path::{Path, PathBuf};
 
-/// Largest skill body, in bytes, sent with a request. Selected paragraphs share
-/// a 24 KiB prompt budget, so skills stay well below it.
-pub const MAX_BODY_BYTES: usize = 6 * 1024;
+/// Largest skill body, in bytes, sent with every AI request. A style skill with
+/// worked Burmese examples needs room (Myanmar script is 3 bytes a letter); the
+/// selection budget counts source paragraphs only, not skill text.
+pub const MAX_BODY_BYTES: usize = 32 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,6 +58,7 @@ const BUILTIN: &[(&str, &str)] = builtin!(
     "sagar-xuanhuan",
     "sagar-danmei",
     "sagar-target-my",
+    "sagar-style-mya-than-tint",
 );
 
 fn invalid(message: impl Into<String>) -> AppError {

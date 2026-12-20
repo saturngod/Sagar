@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "icons": "bun scripts/generate-icons.ts",
+    "website:skills": "bun scripts/build-skills-page.ts",
     "lint": "biome check src",
     "format": "biome format --write src",
     "check": "bun run lint && bun run build",
