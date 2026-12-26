@@ -181,6 +181,8 @@ export const my: Record<string, string> = {
   Saved: "သိမ်းဆည်းပြီးပြီ",
   "Unsaved changes": "မသိမ်းရသေးသော ပြောင်းလဲမှုများ",
   Retry: "ပြန်ကြိုးစားရန်",
+  Resume: "ဆက်လုပ်ရန်",
+  "Start over": "အစမှ ပြန်စရန်",
   "Mark reviewed": "စစ်ဆေးပြီးဟု မှတ်ရန်",
   "Translate instead": "ဘာသာပြန်ရန်",
   "Keep original": "မူရင်းအတိုင်း ထားရန်",
@@ -401,8 +403,8 @@ export const my: Record<string, string> = {
     "စာအုပ်ညွှန်ကြားချက်များနှင့် ဤအကြိမ်၏ ညွှန်ကြားချက်များကို အတူပို့ပါသည်။ ဤညွှန်ကြားချက်များ ပြောင်းလျှင် ပြန်ကြိုးစားရာတွင် ဘာသာပြန်မှု အစမှ ပြန်စပါမည်။",
   "I understand this chapter's text will be sent to": "ဤအခန်းစာသားကို ပို့မည့်နေရာကို နားလည်ပါသည်:",
   "to generate a proposal.": "ဘာသာပြန် အဆိုပြုချက် ဖန်တီးရန် ဖြစ်ပါသည်။",
-  "Retry keeps complete sections whose formatting matches the source and translates the rest. An unfinished section starts again. If no complete section can be kept, the chapter starts again. A completed result is revalidated without translating again.":
-    "ပြန်ကြိုးစားရာတွင် မူရင်းနှင့် ပုံစံကိုက်ညီသော ပြီးစီးသည့် အပိုင်းများကို ထားပြီး ကျန်အပိုင်းများကို ဘာသာပြန်ပါသည်။ မပြီးသောအပိုင်းကို အစမှ ပြန်စပါသည်။ ထိန်းသိမ်းနိုင်သော အပိုင်း မရှိလျှင် အခန်းအစမှ ပြန်စပါသည်။ ပြီးစီးသောရလဒ်ကို ထပ်မဘာသာပြန်ဘဲ ပြန်စစ်ဆေးပါသည်။",
+  "Resume keeps complete sections whose structure matches the source and translates the rest. An unfinished section starts again. If no complete section can be kept, the chapter starts again. A completed result is revalidated without translating again.":
+    "ဆက်လုပ်ရာတွင် မူရင်းနှင့် ပုံစံကိုက်ညီသော ပြီးစီးသည့် အပိုင်းများကို ထားပြီး ကျန်အပိုင်းများကို ဘာသာပြန်ပါသည်။ မပြီးသောအပိုင်းကို အစမှ ပြန်စပါသည်။ ထိန်းသိမ်းနိုင်သော အပိုင်း မရှိလျှင် အခန်းအစမှ ပြန်စပါသည်။ ပြီးစီးသောရလဒ်ကို ထပ်မဘာသာပြန်ဘဲ ပြန်စစ်ဆေးပါသည်။",
   "Live progress is unavailable. If a run never finishes, close and reopen this dialog — your draft is untouched.":
     "လက်ရှိပြီးစီးမှု မရနိုင်ပါ။ လုပ်ဆောင်မှု မပြီးစီးလျှင် ဤဝင်းဒိုးကို ပိတ်ပြီး ပြန်ဖွင့်ပါ။ မူကြမ်းကို မပြောင်းလဲပါ။",
   "Translating… (": "ဘာသာပြန်နေသည်… (",

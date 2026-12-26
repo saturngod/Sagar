@@ -1876,9 +1876,8 @@ fn top_level_count(html: &str) -> usize {
     count
 }
 
-/// Splits a short answer for automatic continuation. Unlike
-/// [`continuation_parts`], which Retry uses and which requires identical
-/// inner markup, this keeps every complete top-level element whose tag
+/// Splits a short answer for automatic continuation and Retry. Unlike
+/// [`continuation_parts`], which requires identical inner markup, this keeps every complete top-level element whose tag
 /// matches the source element at the same position: small models often drop
 /// inline formatting such as `<em>`, and that must not stop the run. The
 /// whole answer is still accepted as-is when complete, as before.
@@ -1944,12 +1943,99 @@ fn section_parts(source: &str, answer: &str) -> Result<(String, String, usize), 
     ))
 }
 
-/// Decides whether a chapter answer is complete. Only a short answer (fewer
-/// top-level sections than the source) continues; an answer with every
-/// section is accepted as before, even if its structure differs.
+/// Splits a chapter whose content sits inside one container (or several
+/// nested ones), as many EPUBs do, into `(opening, content, closing)`.
+/// Translating the content directly gives the run real sections to count,
+/// continue and resume; the container is put back around the result. A
+/// chapter without such a container returns empty opening and closing parts.
+fn split_container(body: &str) -> (&str, &str, &str) {
+    const CONTAINERS: &[&str] = &["div", "section", "article", "main"];
+    let whole = ("", body, "");
+    let wrapped = format!("{FRAGMENT_OPENING}{body}</w>");
+    let Ok(document) = roxmltree::Document::parse(&wrapped) else {
+        return whole;
+    };
+    let has_text = |node: roxmltree::Node| {
+        node.children()
+            .any(|child| child.is_text() && !child.text().unwrap_or("").trim().is_empty())
+    };
+    let mut content = document.root_element();
+    loop {
+        let mut elements = content.children().filter(|node| node.is_element());
+        let (Some(only), None) = (elements.next(), elements.next()) else {
+            break;
+        };
+        if has_text(content)
+            || has_text(only)
+            || !CONTAINERS.contains(&only.tag_name().name())
+            || !only.children().any(|node| node.is_element())
+        {
+            break;
+        }
+        content = only;
+    }
+    if content == document.root_element() {
+        return whole;
+    }
+    let (Some(first), Some(last)) = (content.first_child(), content.last_child()) else {
+        return whole;
+    };
+    let start = first.range().start - FRAGMENT_OPENING.len();
+    let end = last.range().end - FRAGMENT_OPENING.len();
+    // Content that needs a namespace declared on the container can't stand
+    // on its own; keep the chapter whole.
+    let alone = format!("{FRAGMENT_OPENING}{}</w>", &body[start..end]);
+    if roxmltree::Document::parse(&alone).is_err() {
+        return whole;
+    }
+    (&body[..start], &body[start..end], &body[end..])
+}
+
+/// True when an answer stops inside an element, as a dropped connection or
+/// an output limit leaves it. Unclosed void elements such as `<br>` and
+/// mismatched tags are malformed markup, not a cut.
+fn is_cut_off(source: &str, answer: &str) -> bool {
+    use quick_xml::events::Event;
+    const VOID: &[&str] = &["br", "hr", "img", "wbr", "col", "input"];
+    // An answer that closes the chapter's last element reached the end.
+    let source_end = source.trim_end();
+    if let Some(closing) = source_end.rfind("</").map(|at| &source_end[at..])
+        && answer.trim_end().ends_with(closing)
+    {
+        return false;
+    }
+    let mut reader = quick_xml::Reader::from_str(answer);
+    let mut open: Vec<bool> = Vec::new();
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(start)) => {
+                open.push(VOID.contains(&start.local_name().into_inner()));
+            }
+            Ok(Event::End(_)) => {
+                open.pop();
+            }
+            Ok(Event::Eof) => return open.iter().any(|void| !void),
+            Err(quick_xml::Error::Syntax(_)) => return true,
+            Err(_) => return false,
+            Ok(_) => {}
+        }
+    }
+}
+
+/// The text a stopped run leaves for Retry: the sections already kept plus
+/// the unfinished answer without its Markdown fence.
+fn resumable_output(kept: &str, streamed: &[u8]) -> String {
+    let answer = String::from_utf8_lossy(streamed.get(kept.len()..).unwrap_or_default());
+    format!("{kept}{}", strip_code_fences(&answer))
+}
+
+/// Decides whether a chapter answer is complete. A short answer (fewer
+/// top-level sections than the source) or one cut off inside a section
+/// continues; any other answer with every section is accepted, even if its
+/// structure differs.
 fn next_step(source: &str, kept: &str, combined: &str) -> NextStep {
     let total = top_level_count(source);
-    if top_level_count(combined) >= total {
+    if top_level_count(combined) >= total && !is_cut_off(source, combined) {
         return NextStep::Finish;
     }
     let Ok((done, remaining, translated)) = section_parts(source, combined) else {
@@ -2061,7 +2147,7 @@ pub fn plan_ai_translation(
         skills,
     )
     .with_limits(provider.limits());
-    Ok(run_plan(&prompt, &body_html))
+    Ok(run_plan(&prompt, split_container(&body_html).1))
 }
 
 fn run_plan(prompt: &ChapterPrompt, body_html: &str) -> crate::domain::AiRunPlan {
@@ -2164,6 +2250,17 @@ where
             emit,
         );
     }
+    // Improve runs send the draft itself, so only translation is split.
+    let (opening, content, closing) = if continuable {
+        split_container(&body_html)
+    } else {
+        ("", body_html.as_str(), "")
+    };
+    let (opening, content, closing) = (
+        opening.to_string(),
+        content.to_string(),
+        closing.to_string(),
+    );
     let chapter_prompt = ChapterPrompt::new(
         provider.translation_model_prompt(),
         source.source_language.clone(),
@@ -2186,19 +2283,17 @@ where
         (String::new(), Some((prompt, 0)), stashed)
     } else {
         let previous = input.previous_output.as_deref().unwrap_or("");
-        // Translation models drop single-word <em> now and then (T0), which
-        // the strict match treats as a mismatch and restarts the chapter.
-        // For them Retry keeps every section whose tags match by position,
-        // as automatic continuation does; the loss check still reports it.
-        let tolerant = (chapter_prompt.translation_model
-            && !previous.trim().is_empty()
-            && previous.len() <= MAX_OUTPUT_BYTES)
-            .then(|| section_parts(&body_html, previous).ok())
+        // Models drop an inline <em> now and then, which the strict match
+        // treats as a mismatch and restarts the chapter. Retry keeps every
+        // section whose tags match by position, as automatic continuation
+        // does; the loss check still reports missing formatting.
+        let tolerant = (!previous.trim().is_empty() && previous.len() <= MAX_OUTPUT_BYTES)
+            .then(|| section_parts(&content, strip_code_fences(previous)).ok())
             .flatten()
             .map(|(done, remaining, _)| (done, remaining));
         let (prefix, remaining) = match tolerant {
             Some(parts) => parts,
-            None => continuation_parts(&body_html, previous)?,
+            None => continuation_parts(&content, previous)?,
         };
         // Nothing left to translate: the kept prefix is revalidated as-is.
         let prompt = (prefix.is_empty() || !remaining.trim().is_empty())
@@ -2312,12 +2407,15 @@ where
                         let decoded = String::from_utf8_lossy(&result);
                         format!("{kept}{}", strip_code_fences(&decoded))
                     }
-                    Err(error) => break Err(error),
+                    Err(error) => {
+                        streamed = resumable_output(&kept, &streamed).into_bytes();
+                        break Err(error);
+                    }
                 };
                 if !continuable {
                     break validate_proposal(combined.as_bytes());
                 }
-                match next_step(&body_html, &kept, &combined) {
+                match next_step(&content, &kept, &combined) {
                     NextStep::Finish => break validate_proposal(combined.as_bytes()),
                     NextStep::Continue {
                         done,
@@ -2350,7 +2448,7 @@ where
                         break Err(AppError::new(
                             "translation_incomplete",
                             format!(
-                                "The model stopped before the end of the chapter: {translated} of {total} sections are translated. Your saved draft is unchanged. Retry continues from the first untranslated section."
+                                "The model stopped before the end of the chapter: {translated} of {total} sections are translated. Your saved draft is unchanged. Resume continues from the first untranslated section."
                             ),
                         ));
                     }
@@ -2365,6 +2463,7 @@ where
             // still available through Retry and AI Fix HTML. An improved
             // draft gets its own embedded images back after validation.
             let proposal = restore_data_images(&proposal, &stashed_images);
+            let proposal = format!("{opening}{proposal}{closing}");
             Ok(embed_proposal_images(
                 &proposal,
                 &snapshot_abs,
@@ -2374,7 +2473,13 @@ where
         let _ = std::fs::remove_dir_all(&work_dir);
         match outcome {
             Err(error) if error.code == "translation_cancelled" => {
-                finish("cancelled", None, None, error.message);
+                // Keep the finished sections so the run can be resumed.
+                finish(
+                    "cancelled",
+                    None,
+                    Some(String::from_utf8_lossy(&streamed).to_string()),
+                    error.message,
+                );
             }
             Err(error) => {
                 finish(
@@ -4081,5 +4186,66 @@ mod continue_tests {
             3
         );
         assert_eq!(top_level_count(""), 0);
+    }
+
+    #[test]
+    fn an_answer_cut_inside_the_last_section_continues() {
+        for tail in ["<p>သုံ", "<p>သုံး</", "<p>သုံး<em>x</em>", "<p>သုံး<br/>"]
+        {
+            let kept = "<h1>ခေါင်း</h1><p>တစ်</p><p>နှစ်</p>";
+            assert_eq!(
+                next_step(SOURCE, "", &format!("{kept}{tail}")),
+                NextStep::Continue {
+                    done: kept.into(),
+                    remaining: "<p>Three</p>".into(),
+                    translated: 3,
+                    total: 4,
+                },
+                "{tail}"
+            );
+        }
+        // Malformed but complete answers are still accepted.
+        for answer in [
+            "<h1>a</h1><p>b</p><p>c</p><p>d<br></p>",
+            "<h1>a</h1><p>b</p><p>c</p><p>d</p><hr>",
+        ] {
+            assert_eq!(next_step(SOURCE, "", answer), NextStep::Finish, "{answer}");
+        }
+    }
+
+    #[test]
+    fn a_wrapped_chapter_resumes_inside_its_container() {
+        let body = "\n<section epub:type=\"chapter\"><div class=\"b\">\n<h1>T</h1><p>One</p><p>Two</p>\n</div></section>\n";
+        let (opening, content, closing) = split_container(body);
+        assert_eq!(format!("{opening}{content}{closing}"), body);
+        assert_eq!(content, "\n<h1>T</h1><p>One</p><p>Two</p>\n");
+        let (done, remaining, count) =
+            section_parts(content, "<h1>ခ</h1><p>တစ်</p><p>နှ").expect("parts");
+        assert_eq!(done, "<h1>ခ</h1><p>တစ်</p>");
+        assert_eq!(remaining, "<p>Two</p>\n");
+        assert_eq!(count, 2);
+    }
+
+    #[test]
+    fn chapters_that_cannot_be_split_stay_whole() {
+        for body in [
+            SOURCE,
+            "<p>Only <em>one</em></p>",
+            "<div>Loose <p>a</p><p>b</p></div>",
+            "text <div><p>a</p><p>b</p></div>",
+            "<div xmlns:x=\"urn:x\"><p x:y=\"1\">a</p><p>b</p></div>",
+        ] {
+            assert_eq!(split_container(body), ("", body, ""), "{body}");
+        }
+    }
+
+    #[test]
+    fn stopped_output_drops_the_fence_of_a_later_round() {
+        let kept = "<h1>ခ</h1>";
+        let streamed = format!("{kept}```html\n<p>တစ်</p><p>နှ");
+        assert_eq!(
+            resumable_output(kept, streamed.as_bytes()),
+            "<h1>ခ</h1><p>တစ်</p><p>နှ"
+        );
     }
 }

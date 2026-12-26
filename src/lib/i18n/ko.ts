@@ -181,6 +181,8 @@ export const ko: Record<string, string> = {
   Saved: "저장됨",
   "Unsaved changes": "저장되지 않은 변경 사항",
   Retry: "다시 시도",
+  Resume: "이어서 계속",
+  "Start over": "처음부터 다시",
   "Mark reviewed": "검토 완료로 표시",
   "Translate instead": "대신 번역",
   "Keep original": "원문 유지",

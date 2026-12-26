@@ -181,6 +181,8 @@ export const ja: Record<string, string> = {
   Saved: "保存しました",
   "Unsaved changes": "未保存の変更",
   Retry: "再試行",
+  Resume: "再開",
+  "Start over": "最初からやり直す",
   "Mark reviewed": "確認済みにする",
   "Translate instead": "翻訳する",
   "Keep original": "原文を維持",

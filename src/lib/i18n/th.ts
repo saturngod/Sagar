@@ -179,6 +179,8 @@ export const th: Record<string, string> = {
   Saved: "บันทึกแล้ว",
   "Unsaved changes": "การเปลี่ยนแปลงที่ยังไม่ได้บันทึก",
   Retry: "ลองอีกครั้ง",
+  Resume: "ทำต่อ",
+  "Start over": "เริ่มใหม่ทั้งหมด",
   "Mark reviewed": "ทำเครื่องหมายว่าตรวจทานแล้ว",
   "Translate instead": "แปลแทน",
   "Keep original": "เก็บต้นฉบับไว้",

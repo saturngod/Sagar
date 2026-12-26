@@ -9,6 +9,10 @@ const listeners = new Map<string, Listener[]>();
 const commands: { command: string; args?: Record<string, unknown> }[] = [];
 
 mock.module("@tauri-apps/api/event", () => ({
+  TauriEvent: {},
+  once: async () => () => {},
+  emit: async () => {},
+  emitTo: async () => {},
   listen: async (name: string, callback: Listener) => {
     const existing = listeners.get(name) ?? [];
     existing.push(callback);
@@ -26,6 +30,9 @@ mock.module("@tauri-apps/api/event", () => ({
 
 mock.module("@tauri-apps/api/core", () => ({
   convertFileSrc: (path: string) => path,
+  SERIALIZE_TO_IPC_FN: "__TAURI_TO_IPC_KEY__",
+  Resource: class {},
+  Channel: class {},
   invoke: async (command: string, args?: Record<string, unknown>) => {
     commands.push({ command, args });
     if (command === "list_ai_providers") {
@@ -310,3 +317,57 @@ test("a selection run that finished before its job id was known is still reporte
     container.remove();
   }
 });
+
+for (const kind of ["failed", "cancelled"] as const) {
+  test(`a ${kind} background run can be resumed or started over`, async () => {
+    reset();
+    const { container, root } = await mount();
+    const starts = () => commands.filter((entry) => entry.command === "start_ai_translation");
+    const consent = async () => {
+      const box = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
+      await act(async () => box?.click());
+    };
+    const partial = "<h1>ခေါင်း</h1><p>တစ်</p><p>နှ";
+    const stopped = {
+      jobId: "job-1",
+      chapterId: "c",
+      kind,
+      proposalHtml: null,
+      partialText: partial,
+      message: "Connection lost.",
+      formattingLoss: null,
+    };
+    try {
+      await consent();
+      await click(container, "Generate");
+      await click(container, "Continue in background");
+      await emit("ai-translation-event", stopped);
+      expect(container.querySelector(".ai-background")?.textContent).toContain(
+        "Connection lost.",
+      );
+      expect(button(container, "Open")).toBeDefined();
+
+      // Reopening shows the reason and the text translated so far.
+      await act(async () => reopen?.());
+      expect(container.querySelector(".ai-background")).toBeNull();
+      expect(container.querySelector(".ai-generation")?.textContent).toContain(
+        "Connection lost.",
+      );
+      expect(
+        container.querySelector<HTMLTextAreaElement>(".ai-stream")?.value,
+      ).toBe(partial);
+      await consent();
+      await click(container, "Resume");
+      expect(JSON.stringify(starts()[1].args)).toContain(JSON.stringify(partial).slice(1, -1));
+
+      // It stops again in the open dialog; this time start from the beginning.
+      await emit("ai-translation-event", stopped);
+      await click(container, "Start over");
+      expect(starts()).toHaveLength(3);
+      expect(JSON.stringify(starts()[2].args)).not.toContain("တစ်");
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
+}

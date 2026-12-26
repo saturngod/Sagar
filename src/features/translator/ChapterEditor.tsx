@@ -5,6 +5,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { useEffect, useRef, useState } from "react";
 import { BookAnchor } from "./bookAnchor";
 import { BookAttributes } from "./bookAttributes";
+import { BookCode } from "./bookCode";
 import { bookImageView } from "./bookImages";
 import { BookTableCell, BookTableHeader, createBookStructure } from "./bookStructure";
 import { CodeHighlight } from "./codeHighlight";
@@ -42,6 +43,7 @@ export function ChapterEditor({
       ...createBookStructure(imageBase),
       BookAttributes,
       BookAnchor,
+      BookCode,
       CodeHighlight,
       ChapterTable.configure({ resizable: false }),
       TableRow,
@@ -49,6 +51,7 @@ export function ChapterEditor({
       BookTableHeader,
       StarterKit.configure({
         trailingNode: false,
+        code: false,
         link: { openOnClick: false, autolink: false },
       }),
       Image.extend({ addNodeView: () => bookImageView(imageBase) }).configure({

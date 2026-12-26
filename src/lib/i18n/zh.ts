@@ -180,6 +180,8 @@ export const zh: Record<string, string> = {
   Saved: "已保存",
   "Unsaved changes": "未保存的更改",
   Retry: "重试",
+  Resume: "继续",
+  "Start over": "重新开始",
   "Mark reviewed": "标记为已审阅",
   "Translate instead": "改为翻译",
   "Keep original": "保留原文",

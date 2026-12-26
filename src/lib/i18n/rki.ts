@@ -392,7 +392,7 @@ export const rki: Record<string, string> = {
   "I understand this chapter's text will be sent to":
     "အေအခန်းစာသားကို အောက်ပါနေရာဆီ ပို့ဖို့ဆိုစွာ နားလည်ပါရေ:",
   "to generate a proposal.": "ဘာသာပြန် အဆိုပြုချက် ဖန်တီးဖို့ ဖြစ်ပါရေ။",
-  "Retry keeps complete sections whose formatting matches the source and translates the rest. An unfinished section starts again. If no complete section can be kept, the chapter starts again. A completed result is revalidated without translating again.":
+  "Resume keeps complete sections whose structure matches the source and translates the rest. An unfinished section starts again. If no complete section can be kept, the chapter starts again. A completed result is revalidated without translating again.":
     "ပြန်ကြိုးစားခါ မူရင်းနန့် စာသားပုံစံကိုက်ရေ ပြီးစီးပြီး အပိုင်းတိကို ဆက်ထားပြီး ကျန်အပိုင်းတိကို ဘာသာပြန်ပါရေ။ မပြီးသီးရေ အပိုင်းကို အစက ပြန်စပါရေ။ ပြီးစီးရေ အပိုင်းတစ်ခုလည်း မထိန်းထားနိုင်ကေ အခန်းအစက ပြန်စပါရေ။ ပြီးစီးရေ ရလဒ်ကို ဘာသာထပ်မပြန်ဘဲ ပြန်စစ်ဆေးပါရေ။",
   "Live progress is unavailable. If a run never finishes, close and reopen this dialog — your draft is untouched.":
     "လက်ဟိတိုးတက်မှုကို ကြည့်မရပါ။ လုပ်ဆောင်မှု မပြီးကေ အေဝင်းဒိုးကို ပိတ်ပြီး ပြန်ဖွင့်ပါ။ ကိုယ့်မူကြမ်းကို မပြောင်းပါ။",

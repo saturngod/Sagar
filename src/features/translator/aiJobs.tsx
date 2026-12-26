@@ -49,6 +49,10 @@ export type AiJob = {
   improveBase: string | null;
   /** Formatting the finished proposal lost; it then waits for review. */
   formattingLoss: FormattingLoss | null;
+  /** Translated text a failed or cancelled run left, so it can be resumed. */
+  partialText: string;
+  /** Run instructions, restored when a stopped run is reopened. */
+  instructions: string;
 };
 
 export type AiJobInput = {
@@ -60,6 +64,8 @@ export type AiJobInput = {
   runId?: string | null;
   foreground?: boolean;
   improveBase?: string | null;
+  partialText?: string;
+  instructions?: string;
 };
 
 type AiJobsValue = {
@@ -125,10 +131,20 @@ export function AiJobsProvider({ children }: { children: ReactNode }) {
           };
         }
         if (event.kind === "failed") {
-          return { ...job, state: "failed", message: event.message };
+          return {
+            ...job,
+            state: "failed",
+            message: event.message,
+            partialText: event.partialText ?? job.partialText,
+          };
         }
         if (event.kind === "cancelled") {
-          return { ...job, state: "cancelled", message: event.message };
+          return {
+            ...job,
+            state: "cancelled",
+            message: event.message,
+            partialText: event.partialText ?? job.partialText,
+          };
         }
         return job.state === "running" ? job : { ...job, state: "running" };
       }),
@@ -187,6 +203,8 @@ export function AiJobsProvider({ children }: { children: ReactNode }) {
             foreground: input.foreground ?? true,
             improveBase: input.improveBase ?? null,
             formattingLoss: null,
+            partialText: input.partialText ?? "",
+            instructions: input.instructions ?? "",
           },
         ];
       });

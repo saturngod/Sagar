@@ -386,7 +386,7 @@ export const mnw: Record<string, string> = {
     "ညွှန်ကြားချက်လိက်အုပ်ကေုာံညွှန်ကြားချက်အကြိမ်ဏအ် ဗလးကရောံညးသ္ကံ။ ယဝ်ပြံၚ်လှာဲညွှန်ကြားချက်တအ်မ္ဂး စမ်ထပ် စကၠာဲဘာသာနူတမ်။",
   "I understand this chapter's text will be sent to": "အဲတီကေတ်ရ လိက်အခန်ဏအ် ဒးဗလးကု",
   "to generate a proposal.": "သွက်ကၠောန်တၚ်အဆိုပြု။",
-  "Retry keeps complete sections whose formatting matches the source and translates the rest. An unfinished section starts again. If no complete section can be kept, the chapter starts again. A completed result is revalidated without translating again.":
+  "Resume keeps complete sections whose structure matches the source and translates the rest. An unfinished section starts again. If no complete section can be kept, the chapter starts again. A completed result is revalidated without translating again.":
     "အခိၚ်စမ်ထပ် ထိၚ်လဝ်ကဏ္ဍမတုဲဒှ် မကိတ်ကဵုဗီုပြၚ်မူလတုဲ ကၠာဲဘာသာသှ်ေတအ်။ ကဏ္ဍဟွံတုဲဂှ် စနူတမ်။ ယဝ်ဟွံမွဲကဏ္ဍမထိၚ်ဂွံမ္ဂး စနူတမ်အခန်။ ရလဒ်မတုဲဒှ်ဂှ် စၟဳစၟတ်ထပ်တုဲ ဟွံကၠာဲဘာသာထပ်။",
   "Live progress is unavailable. If a run never finishes, close and reopen this dialog — your draft is untouched.":
     "အဆံၚ်မကၠောန်လၟုဟ် ဟွံဂွံ။ ယဝ်အကြိမ်မွဲ ဟွံတုဲမ္ဂး ကၟာတ်တုဲ ကလေၚ်ပံက်ဒိုင်ယာလော့ခ်ဏအ် — မူပထမမၞး ဟွံပြံၚ်လှာဲ။",

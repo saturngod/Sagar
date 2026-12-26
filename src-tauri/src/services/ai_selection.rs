@@ -23,6 +23,12 @@ use std::{
 static ACTIVE: LazyLock<Mutex<HashMap<String, Arc<AtomicBool>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 const MAX_PART_OUTPUT_BYTES: usize = 64 * 1024;
+/// Safety cap for one request. It leaves room for two skills of the largest
+/// allowed size plus full Book Settings and current-run instructions, so
+/// valid settings always fit; the model's own window is checked separately.
+const MAX_REQUEST_BYTES: usize = 256 * 1024;
+/// Room kept for the text range and its context when a run is prepared.
+const TEXT_RESERVE_BYTES: usize = 4096 + 1024;
 fn active_lock()
 -> Result<std::sync::MutexGuard<'static, HashMap<String, Arc<AtomicBool>>>, AppError> {
     ACTIVE
@@ -427,18 +433,47 @@ pub fn prepare(data_dir: &Path, input: PrepareInput) -> Result<String, AppError>
     config.current_instructions =
         super::book_settings::validate_instructions(&input.current_instructions)?;
     if selected.iter().any(|u| !u.text.is_empty()) {
-        validate_provider(data_dir, &mut config)?;
+        let provider = validate_provider(data_dir, &mut config)?;
         let prompt = build_prompt(&config, "sample", "", "");
-        if prompt.byte_len() + 4096 + 1024 > 24 * 1024 {
-            return Err(AppError::new(
-                "instructions_too_long",
-                "Shorten the Book Settings or current-run instructions to leave room for selected text.",
-            ));
-        }
+        check_request_size(&prompt, TEXT_RESERVE_BYTES, provider.limits())?;
     }
     repo::create_run(&mut conn, &input.chapter_id, &config, &selected)
 }
-fn validate_provider(data_dir: &Path, config: &mut repo::RunConfig) -> Result<(), AppError> {
+
+/// Rejects a request the model can't read whole. A context window counts only
+/// when it is confirmed (entered by the user, reported by the server or known
+/// for the model): the fallback values are far below what hosted models such
+/// as Gemini accept. CLI tools manage their own window and pass no limits.
+fn check_request_size(
+    request: &ai_translate::AiRequest,
+    reserve_bytes: usize,
+    limits: Option<&crate::domain::ProviderLimits>,
+) -> Result<(), AppError> {
+    if request.byte_len() + reserve_bytes > MAX_REQUEST_BYTES {
+        return Err(AppError::new(
+            "instructions_too_long",
+            "The instructions are too long. Shorten the Book Settings or current-run instructions, then start a new run.",
+        ));
+    }
+    let window = limits
+        .filter(|l| matches!(l.effective_source.as_str(), "user" | "detected" | "catalog"))
+        .map(|l| l.effective_context as usize);
+    let needed = ai_translate::estimate_tokens(&request.instructions)
+        + ai_translate::estimate_tokens(&request.input)
+        + reserve_bytes / 4;
+    if window.is_some_and(|window| needed > window) {
+        return Err(AppError::new(
+            "instructions_too_long",
+            "The translation skills and instructions don't fit this model's context window. Choose a model with a larger window, or a shorter skill or instructions in Book Settings, then start a new run.",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_provider(
+    data_dir: &Path,
+    config: &mut repo::RunConfig,
+) -> Result<ai_translate::TranslationProvider, AppError> {
     let agent = ai::TranslationAgent::parse(&config.agent).ok_or_else(|| {
         AppError::new(
             "invalid_agent",
@@ -452,10 +487,11 @@ fn validate_provider(data_dir: &Path, config: &mut repo::RunConfig) -> Result<()
         &config.model,
         config.reasoning_effort.as_deref(),
     )?;
-    if ai_translate::TranslationProvider::prepare(data_dir, &agent)?.is_local() {
+    let provider = ai_translate::TranslationProvider::prepare(data_dir, &agent)?;
+    if provider.is_local() {
         return Err(ai_translate::local_unsupported());
     }
-    Ok(())
+    Ok(provider)
 }
 
 fn bounded(text: &str, max: usize) -> String {
@@ -821,12 +857,7 @@ fn process(
                     local_after
                 };
                 let prompt = build_prompt(&run.config, &part.source, &before, &after);
-                if prompt.byte_len() > 24 * 1024 {
-                    return Err(AppError::new(
-                        "instructions_too_long",
-                        "Shorten the saved instructions and start a new run.",
-                    ));
-                }
+                check_request_size(&prompt, 0, provider.as_ref().and_then(|p| p.limits()))?;
                 notify(
                     "progress",
                     Some(&item.id),
@@ -1110,5 +1141,99 @@ mod instruction_tests {
             request.byte_len(),
             request.instructions.len() + request.input.len()
         );
+    }
+
+    fn config(skill_guidance: String, book: String, current: String) -> repo::RunConfig {
+        repo::RunConfig {
+            agent: "custom".into(),
+            model: "m".into(),
+            reasoning_effort: None,
+            source_language: Some("en".into()),
+            target_language: "my".into(),
+            book_instructions: book,
+            current_instructions: current,
+            skill_guidance,
+            fingerprint: String::new(),
+            project_id: "p".into(),
+            resource_href: "chapter.xhtml".into(),
+        }
+    }
+
+    fn detected(context: u32, kind: &str) -> crate::domain::ProviderLimits {
+        crate::domain::ProviderLimits::resolve(
+            None,
+            None,
+            crate::domain::DetectedLimits {
+                context: Some(context),
+                kind: Some(kind.into()),
+                ..Default::default()
+            },
+            None,
+        )
+    }
+
+    #[test]
+    fn every_builtin_skill_pair_fits_a_selected_text_request() {
+        use crate::{domain::ProviderLimits, services::skills};
+        let none = Path::new("/nonexistent-sagar-data");
+        let gemini = detected(1_048_576, "runtime");
+        let unknown = ProviderLimits::resolve(None, None, Default::default(), None);
+        let language = skills::guidance(none, None, Some("sagar-target-my"), "my");
+        assert!(!language.is_empty());
+        let mut checked = 0;
+        for skill in skills::list(none) {
+            let guidance = skills::guidance(none, Some(&skill.id), Some("sagar-target-my"), "my");
+            // The longest instructions Book Settings and the dialog accept.
+            let long = "က".repeat(20_000);
+            let request = build_prompt(&config(guidance, long.clone(), long), "sample", "", "");
+            for limits in [None, Some(&gemini), Some(&unknown)] {
+                check_request_size(&request, TEXT_RESERVE_BYTES, limits).unwrap();
+            }
+            checked += 1;
+        }
+        assert!(checked > 1);
+    }
+
+    #[test]
+    fn a_confirmed_small_window_rejects_large_guidance() {
+        let guidance = crate::services::skills::guidance(
+            Path::new("/nonexistent-sagar-data"),
+            None,
+            Some("sagar-target-my"),
+            "my",
+        );
+        let large = build_prompt(
+            &config(guidance, String::new(), String::new()),
+            "sample",
+            "",
+            "",
+        );
+        let small = build_prompt(
+            &config(String::new(), String::new(), String::new()),
+            "sample",
+            "",
+            "",
+        );
+        let confirmed = detected(4096, "runtime");
+        let error = check_request_size(&large, TEXT_RESERVE_BYTES, Some(&confirmed)).unwrap_err();
+        assert_eq!(error.code, "instructions_too_long");
+        assert!(error.message.contains("context window"));
+        check_request_size(&small, TEXT_RESERVE_BYTES, Some(&confirmed)).unwrap();
+        // An unconfirmed maximum is only a guess and never blocks a run.
+        check_request_size(
+            &large,
+            TEXT_RESERVE_BYTES,
+            Some(&detected(4096, "model_max")),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_safety_cap_still_rejects_oversized_requests() {
+        let request = ai_translate::AiRequest {
+            instructions: "x".repeat(MAX_REQUEST_BYTES),
+            input: "x".into(),
+        };
+        assert!(check_request_size(&request, 0, None).is_err());
     }
 }

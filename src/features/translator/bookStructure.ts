@@ -49,6 +49,43 @@ function hasBlockChildren(element: Element): boolean {
     Array.from(element.children).some((child) => child.matches(blockSelector))
   );
 }
+/** The stock code block holds only plain text and a language class. */
+function isPlainCodeBlock(element: Element): boolean {
+  const code = element.firstElementChild;
+  return (
+    element.childNodes.length === 1 &&
+    code?.tagName === "CODE" &&
+    code.children.length === 0 &&
+    Array.from(code.attributes).every(
+      (attr) => attr.name === "class" && /^language-\S+$/.test(attr.value),
+    )
+  );
+}
+/** Attributes of the inner code element, without active content or live CSS. */
+function codeAttributes(code: Element | null): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const { name, value } of Array.from(code?.attributes ?? [])) {
+    if (name === "style" || name === "data-book-style") kept["data-book-style"] = value;
+    else if (
+      name.startsWith("aria-") ||
+      [
+        "class",
+        "id",
+        "title",
+        "lang",
+        "dir",
+        "role",
+        "data-parent",
+        "data-highlighted",
+        "epub:type",
+        "xmlns:epub",
+        "xml:lang",
+      ].includes(name)
+    )
+      kept[name] = value;
+  }
+  return kept;
+}
 const inline = [
   "time",
   "span",
@@ -298,6 +335,41 @@ export function createBookStructure(imageBase = "") {
         renderHTML: ({ HTMLAttributes }) => [tag, HTMLAttributes, 0],
       }),
     ),
+    // A <pre><code> block whose code has formatting, links or attributes that
+    // the plain-text code block cannot hold.
+    Node.create({
+      name: "book_formatted_code",
+      group: "block",
+      content: "inline*",
+      code: true,
+      defining: true,
+      addAttributes: () => ({
+        codeAttributes: {
+          default: {},
+          rendered: false,
+          parseHTML: (element) => codeAttributes(element.firstElementChild),
+        },
+      }),
+      parseHTML: () => [
+        {
+          tag: "pre",
+          priority: 120,
+          preserveWhitespace: "full",
+          contentElement: "code",
+          getAttrs: (element) =>
+            element.childNodes.length === 1 &&
+            element.firstElementChild?.tagName === "CODE" &&
+            !isPlainCodeBlock(element)
+              ? {}
+              : false,
+        },
+      ],
+      renderHTML: ({ node, HTMLAttributes }) => [
+        "pre",
+        HTMLAttributes,
+        ["code", node.attrs.codeAttributes, 0],
+      ],
+    }),
     ...["pre", "dt"].map((tag) =>
       Node.create({
         name: `book_${tag}`,
@@ -310,13 +382,7 @@ export function createBookStructure(imageBase = "") {
             tag,
             priority: 110,
             getAttrs: (element) =>
-              tag === "pre" &&
-              element.childNodes.length === 1 &&
-              element.firstElementChild?.tagName === "CODE" &&
-              // The stock code block discards attributes on its inner code.
-              !element.firstElementChild.hasAttribute("data-highlighted")
-                ? false
-                : {},
+              tag === "pre" && isPlainCodeBlock(element) ? false : {},
           },
         ],
         renderHTML: ({ HTMLAttributes }) => [tag, HTMLAttributes, 0],

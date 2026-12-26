@@ -390,8 +390,8 @@ export const shn: Record<string, string> = {
     "ၶေႃႈသင်ႇပပ်ႉလိၵ်ႈလႄႈ ၶေႃႈသင်ႇပွၵ်ႈၼႆႉ တေသူင်ႇၸွမ်းၵၼ်။ ပေႃးလႅၵ်ႈလၢႆႈၶေႃႈသင်ႇၸိူဝ်းၼႆႉ ၽွင်း Retry တေတႄႇပိၼ်ႇၽႃႇသႃႇမႂ်ႇ။",
   "I understand this chapter's text will be sent to": "ၶႃႈႁူႉဝႃႈလိၵ်ႈတွၼ်ႈၼႆႉ တေထုၵ်ႇသူင်ႇၸူး",
   "to generate a proposal.": "တႃႇၵေႃႇသၢင်ႈၶေႃႈသၼေႃး။",
-  "Retry keeps complete sections whose formatting matches the source and translates the rest. An unfinished section starts again. If no complete section can be kept, the chapter starts again. A completed result is revalidated without translating again.":
-    "ၽွင်း Retry တေၵဵပ်းတွၼ်ႈလိၵ်ႈဢၼ်ယဝ်ႉတူဝ်ႈ လႄႈပိူင်လိၵ်ႈမႅၼ်ႈငဝ်ႈဝႆႉသေ ပိၼ်ႇတွၼ်ႈၵိုတ်းဝႆႉ။ တွၼ်ႈဢမ်ႇပႆႇယဝ်ႉ တေတႄႇမႂ်ႇ။ ပေႃးၵဵပ်းတွၼ်ႈလႂ်ဢမ်ႇလႆႈ တေတႄႇတွၼ်ႈလိၵ်ႈတင်းတွၼ်ႈမႂ်ႇ။ ၶေႃႈတွပ်ႇဢၼ်ယဝ်ႉတူဝ်ႈ တေထတ်းမႂ်ႇလူၺ်ႈဢမ်ႇပိၼ်ႇထႅင်ႈ။",
+  "Resume keeps complete sections whose structure matches the source and translates the rest. An unfinished section starts again. If no complete section can be kept, the chapter starts again. A completed result is revalidated without translating again.":
+    "ၽွင်း Resume တေၵဵပ်းတွၼ်ႈလိၵ်ႈဢၼ်ယဝ်ႉတူဝ်ႈ လႄႈပိူင်လိၵ်ႈမႅၼ်ႈငဝ်ႈဝႆႉသေ ပိၼ်ႇတွၼ်ႈၵိုတ်းဝႆႉ။ တွၼ်ႈဢမ်ႇပႆႇယဝ်ႉ တေတႄႇမႂ်ႇ။ ပေႃးၵဵပ်းတွၼ်ႈလႂ်ဢမ်ႇလႆႈ တေတႄႇတွၼ်ႈလိၵ်ႈတင်းတွၼ်ႈမႂ်ႇ။ ၶေႃႈတွပ်ႇဢၼ်ယဝ်ႉတူဝ်ႈ တေထတ်းမႂ်ႇလူၺ်ႈဢမ်ႇပိၼ်ႇထႅင်ႈ။",
   "Live progress is unavailable. If a run never finishes, close and reopen this dialog — your draft is untouched.":
     "ဢမ်ႇၼႄလွင်ႈၶိုပ်ႈၼႃႈယၢမ်းလဵဝ်လႆႈ။ သင်ဝႃႈၵၢၼ်ႁဵတ်းဢမ်ႇသုတ်း ႁႂ်ႈပိၵ်ႉလႄႈပိုတ်ႇၼႃႈတၢင်ႇၼႆႉၶိုၼ်း — လိၵ်ႈၶၢမ်းဢမ်ႇလႅၵ်ႈလၢႆႈ။",
   "Translating… (": "တိုၵ်ႉပိၼ်ႇၽႃႇသႃႇ… (",

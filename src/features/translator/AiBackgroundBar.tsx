@@ -50,7 +50,10 @@ export function AiBackgroundBar({
                 <span className="ai-background__message">{job.message}</span>
               ) : null}
             </span>
-            {job.state === "done" || job.state === "failed" || job.state === "paused" ? (
+            {job.state === "done" ||
+            job.state === "failed" ||
+            job.state === "paused" ||
+            (job.state === "cancelled" && job.partialText) ? (
               <button
                 type="button"
                 className="btn btn--small"

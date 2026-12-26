@@ -76,7 +76,7 @@ export function AiGenerateDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { jobs, trackChapterJob, setForeground, markInserted } = useAiJobs();
+  const { jobs, trackChapterJob, setForeground, markInserted, dismissJob } = useAiJobs();
   const [providers, setProviders] = useState<AiProviderList | null>(null);
   const [selection, setSelection] = useState<TranslationSelection | null>(null);
   const [project, setProject] = useState<ProjectSummary | null>(null);
@@ -110,6 +110,8 @@ export function AiGenerateDialog({
   const starting = useRef(false);
   /** Runs this dialog already saw finish; never re-adopt them as running. */
   const finishedJobIds = useRef(new Set<string>());
+  /** Stopped background runs whose output this dialog already restored. */
+  const restoredJobIds = useRef(new Set<string>());
   const closed = useRef(false);
   const pendingEvents = useRef<AiTranslationEvent[]>([]);
   /** Draft HTML the owned Improve run started from, or null for translation. */
@@ -362,6 +364,7 @@ export function AiGenerateDialog({
         ownedJobId.current = null;
       }
       jobId.current = null;
+      restoredJobIds.current.clear();
       setPhase("idle");
     };
   }, [chapterId, markInserted, setForeground]);
@@ -433,82 +436,131 @@ export function AiGenerateDialog({
       setNotice(null);
       ownedJobId.current = finished.jobId;
       setForeground(finished.jobId, true);
+      return;
+    }
+    // A run that stopped while the dialog was closed: show why, and keep its
+    // output so Resume can continue from the last complete section.
+    const [stopped] = jobs
+      .filter(
+        (job) =>
+          job.kind === "chapter" &&
+          job.chapterId === chapterId &&
+          job.improveBase === null &&
+          (job.state === "failed" || job.state === "cancelled"),
+      )
+      .slice(-1);
+    if (
+      stopped &&
+      !active &&
+      !finished &&
+      phase === "idle" &&
+      !jobId.current &&
+      !starting.current &&
+      !finishedJobIds.current.has(stopped.jobId) &&
+      !restoredJobIds.current.has(stopped.jobId)
+    ) {
+      restoredJobIds.current.add(stopped.jobId);
+      setMode("whole");
+      setStreamed(stopped.partialText);
+      setCurrentInstructions(stopped.instructions);
+      setNotice(stopped.message);
+      setPhase(stopped.state === "failed" ? "failed" : "idle");
+      ownedJobId.current = stopped.jobId;
+      setForeground(stopped.jobId, true);
     }
   }, [chapterId, jobs, markInserted, phase, proposal, setForeground]);
 
-  const handleGenerate = useCallback(async () => {
-    if (!selection || !consent || jobId.current || starting.current) {
-      return;
-    }
-    starting.current = true;
-    pendingEvents.current = [];
-    lastOutputAt.current = Date.now();
-    setStalledSecs(0);
-    setPhase("running");
-    setApiTrace([]);
-    setPartProgress(null);
-    setNotice(null);
-    setProposal(null);
-    setFormattingLoss(null);
-    const improveHtml = mode === "improve" ? editor.draft?.html : undefined;
-    improveBase.current = improveHtml ?? null;
-    // Improve runs always start over; only translation resumes earlier output.
-    const previousOutput = improveHtml ? "" : streamed;
-    setConfirmInsert(false);
-    setCopied(false);
-    try {
-      const started = await startAiTranslation({
-        chapterId,
-        agent: selection.agent,
-        model: selection.model,
-        consent: true,
-        previousOutput,
-        currentInstructions,
-        reasoningEffort: selection.reasoningEffort,
-        improveHtml,
-      });
-      starting.current = false;
-      const detached = closed.current || !mounted.current;
-      trackChapterJob({
-        jobId: started.jobId,
-        projectId,
-        chapterId,
-        chapterTitle,
-        mode: improveHtml ? t("Improve translation") : t("Whole chapter"),
-        improveBase: improveHtml ?? null,
-        foreground: !detached,
-      });
-      if (detached) {
-        // The dialog closed while the run was starting: it keeps working in
-        // the background and reports through the status bar.
+  const handleGenerate = useCallback(
+    async (startOver = false) => {
+      if (!selection || !consent || jobId.current || starting.current) {
         return;
       }
-      jobId.current = started.jobId;
-      ownedJobId.current = started.jobId;
-      for (const event of pendingEvents.current) receiveEvent.current(event);
+      starting.current = true;
       pendingEvents.current = [];
-    } catch (error) {
-      starting.current = false;
-      pendingEvents.current = [];
-      if (closed.current || !mounted.current) return;
-      setPhase("failed");
-      setNotice(
-        error instanceof CommandError ? error.message : "The proposal could not start.",
-      );
-    }
-  }, [
-    chapterId,
-    chapterTitle,
-    consent,
-    currentInstructions,
-    editor.draft?.html,
-    mode,
-    projectId,
-    selection,
-    streamed,
-    t,
-    trackChapterJob,
-  ]);
+      lastOutputAt.current = Date.now();
+      setStalledSecs(0);
+      setPhase("running");
+      setApiTrace([]);
+      setPartProgress(null);
+      setNotice(null);
+      setProposal(null);
+      setFormattingLoss(null);
+      const improveHtml = mode === "improve" ? editor.draft?.html : undefined;
+      improveBase.current = improveHtml ?? null;
+      // Improve runs always start over; only translation resumes earlier output.
+      const previousOutput = improveHtml || startOver ? "" : streamed;
+      if (startOver) setStreamed("");
+      setConfirmInsert(false);
+      setCopied(false);
+      try {
+        const started = await startAiTranslation({
+          chapterId,
+          agent: selection.agent,
+          model: selection.model,
+          consent: true,
+          previousOutput,
+          currentInstructions,
+          reasoningEffort: selection.reasoningEffort,
+          improveHtml,
+        });
+        starting.current = false;
+        const detached = closed.current || !mounted.current;
+        // The new run replaces earlier stopped runs of this chapter.
+        for (const job of jobs) {
+          if (
+            job.kind === "chapter" &&
+            job.chapterId === chapterId &&
+            (job.state === "failed" || job.state === "cancelled")
+          ) {
+            dismissJob(job.jobId);
+          }
+        }
+        trackChapterJob({
+          jobId: started.jobId,
+          projectId,
+          chapterId,
+          chapterTitle,
+          mode: improveHtml ? t("Improve translation") : t("Whole chapter"),
+          improveBase: improveHtml ?? null,
+          partialText: previousOutput,
+          instructions: currentInstructions,
+          foreground: !detached,
+        });
+        if (detached) {
+          // The dialog closed while the run was starting: it keeps working in
+          // the background and reports through the status bar.
+          return;
+        }
+        jobId.current = started.jobId;
+        ownedJobId.current = started.jobId;
+        for (const event of pendingEvents.current) receiveEvent.current(event);
+        pendingEvents.current = [];
+      } catch (error) {
+        starting.current = false;
+        pendingEvents.current = [];
+        if (closed.current || !mounted.current) return;
+        setPhase("failed");
+        setNotice(
+          error instanceof CommandError ? error.message : "The proposal could not start.",
+        );
+      }
+    },
+    [
+      chapterId,
+      chapterTitle,
+      consent,
+      currentInstructions,
+      dismissJob,
+      editor.draft?.html,
+      jobs,
+      mode,
+      projectId,
+      selection,
+      streamed,
+      t,
+      trackChapterJob,
+    ],
+  );
 
   const handleCancel = useCallback(() => {
     if (!jobId.current) {
@@ -550,6 +602,9 @@ export function AiGenerateDialog({
   }, [proposal]);
 
   const running = phase === "running";
+  // The on-device model always translates the whole chapter again.
+  const canResume =
+    mode === "whole" && streamed.trim() !== "" && selection?.agent !== LOCAL_AGENT;
   const canImprove = hasContent(editor.draft?.html ?? "");
   const improvePrefill = improveInstructions(
     category,
@@ -765,10 +820,10 @@ export function AiGenerateDialog({
                       {t("Retry improves the whole translation again.")}
                     </p>
                   ) : null}
-                  {phase === "failed" && mode !== "improve" && streamed ? (
+                  {canResume ? (
                     <p className="dialog__muted">
                       {t(
-                        "Retry keeps complete sections whose formatting matches the source and translates the rest. An unfinished section starts again. If no complete section can be kept, the chapter starts again. A completed result is revalidated without translating again.",
+                        "Resume keeps complete sections whose structure matches the source and translates the rest. An unfinished section starts again. If no complete section can be kept, the chapter starts again. A completed result is revalidated without translating again.",
                       )}
                     </p>
                   ) : null}
@@ -780,8 +835,23 @@ export function AiGenerateDialog({
                       onClick={() => void handleGenerate()}
                     >
                       <Icon name="refresh" />
-                      {phase === "failed" ? t("Retry") : t("Generate")}
+                      {canResume
+                        ? t("Resume")
+                        : phase === "failed"
+                          ? t("Retry")
+                          : t("Generate")}
                     </button>
+                    {canResume ? (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={!consent || editor.draft?.conflict === true}
+                        onClick={() => void handleGenerate(true)}
+                      >
+                        <Icon name="undo" />
+                        {t("Start over")}
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               </>

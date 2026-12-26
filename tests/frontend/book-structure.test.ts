@@ -12,6 +12,7 @@ import {
   BookTableHeader,
 } from "../../src/features/translator/bookStructure";
 import { BookAttributes } from "../../src/features/translator/bookAttributes";
+import { BookCode } from "../../src/features/translator/bookCode";
 import { BookAnchor } from "../../src/features/translator/bookAnchor";
 import { comparableDocument, documentFragment, normalizeRichDocument } from "../../src/features/translator/richText";
 import { runSlashCommand } from "../../src/features/translator/useSlashMenu";
@@ -35,10 +36,10 @@ const ChapterTable = Table.extend({
 
 function createEditor(html: string) {
   return new Editor({
-    extensions: [ ...BookStructure, BookAttributes, BookAnchor,
+    extensions: [ ...BookStructure, BookAttributes, BookAnchor, BookCode,
       ChapterTable.configure({ resizable: false }),
       TableRow, BookTableCell, BookTableHeader,
-      StarterKit.configure({ trailingNode: false, link: { openOnClick: false, autolink: false } }),
+      StarterKit.configure({ trailingNode: false, code: false, link: { openOnClick: false, autolink: false } }),
       Image.configure({ allowBase64: true }),
     ],
     content: html,
@@ -151,9 +152,9 @@ test("local inline, standalone and protected-table images display without changi
   const html = '<p>မြန်မာ <img src="images/river.png" alt="Inline"/> စာ</p><img src="images/river.png" alt="Standalone"/><table><caption>Table</caption><tbody><tr><td><img src="images/river.png" alt="Table image"/></td></tr></tbody></table>';
   const base = "epubres://p/OEBPS/chapter.xhtml";
   const editor = new Editor({
-    extensions: [...createBookStructure(base), BookAttributes, BookAnchor,
+    extensions: [...createBookStructure(base), BookAttributes, BookAnchor, BookCode,
       ChapterTable.configure({ resizable: false }), TableRow, BookTableCell, BookTableHeader,
-      StarterKit.configure({ trailingNode: false, link: { openOnClick: false, autolink: false } }),
+      StarterKit.configure({ trailingNode: false, code: false, link: { openOnClick: false, autolink: false } }),
       Image.extend({ addNodeView: () => bookImageView(base) }).configure({ allowBase64: true })],
     content: html, parseOptions: { preserveWhitespace: true },
   });
@@ -521,4 +522,71 @@ test("figure div with an image and loose caption survives HTML → Rich, typing 
     editor.commands.setContent(edited, { parseOptions: { preserveWhitespace: true } });
     expect(comparableDocument(editor.getHTML())).toBe(comparableDocument(edited));
   } finally { editor.destroy(); }
+});
+
+test("code combined with bold, italic and links opens in Rich, edits and reloads", async () => {
+  const source = (await Bun.file(new URL("../fixtures/editor/formatted-code.xhtml", import.meta.url)).text()).trim();
+  const normalized = normalizeRichDocument(source);
+  expect(normalizeRichDocument(normalized)).toBe(normalized);
+  // Every character keeps exactly the formatting the book gave it.
+  const formats = (html: string) => {
+    const body = new DOMParser().parseFromString(html, "text/html").body;
+    const result: string[] = [];
+    const visit = (node: Node, around: string[]) => {
+      if (node.nodeType === Node.TEXT_NODE)
+        for (const char of node.textContent ?? "") result.push(`${char}:${[...around].sort().join()}`);
+      else {
+        const element = node as Element;
+        const own = [element.tagName, ...Array.from(element.attributes, (a) => `${a.name}=${a.value}`)].join(" ");
+        for (const child of Array.from(node.childNodes)) visit(child, [...around, own]);
+      }
+    };
+    visit(body, []);
+    return result;
+  };
+  expect(formats(normalized)).toEqual(formats(source));
+  const editor = createEditor(normalized);
+  try {
+    expect(comparableDocument(editor.getHTML())).toBe(comparableDocument(normalized));
+    editor.commands.insertContentAt(1, "မင်္ဂလာပါ ");
+    const saved = documentFragment(editor.getHTML());
+    expect(saved).toContain('<a href="notes.xhtml#n1"><code>linked</code></a>');
+    // The block keeps one code element, so the book's "pre code" CSS still fits.
+    expect(saved).toContain(source.slice(source.indexOf("<pre>")));
+    editor.commands.setContent(saved, { parseOptions: { preserveWhitespace: true } });
+    expect(comparableDocument(editor.getHTML())).toBe(comparableDocument(saved));
+  } finally { editor.destroy(); }
+});
+
+test("Formatted code blocks keep line breaks and drop active attributes", () => {
+  const html = '<pre id="p"><code class="a language-js" id="c" style="color:red" onclick="bad()">one\n  <strong>two</strong></code></pre>';
+  const editor = createEditor(html);
+  try {
+    expect(editor.view.dom.querySelector("[style],[onclick]")).toBeNull();
+    const saved = documentFragment(editor.getHTML());
+    expect(saved).toBe('<pre id="p"><code class="a language-js" id="c" style="color:red">one\n  <strong>two</strong></code></pre>');
+    editor.commands.setTextSelection(4);
+    expect(editor.commands.newlineInCode()).toBe(true);
+    expect(documentFragment(editor.getHTML())).toContain("one\n\n  <strong>two</strong></code></pre>");
+  } finally { editor.destroy(); }
+});
+
+test("Bold can be added to and inline code removed from the same text", () => {
+  const editor = createEditor("<p><code>မြန်မာ</code></p>");
+  try {
+    editor.commands.selectAll();
+    expect(editor.commands.toggleBold()).toBe(true);
+    expect(editor.getHTML()).toBe("<p><code><strong>မြန်မာ</strong></code></p>");
+    expect(editor.commands.toggleCode()).toBe(true);
+    expect(editor.getHTML()).toBe("<p><strong>မြန်မာ</strong></p>");
+  } finally { editor.destroy(); }
+});
+
+test("Mark reordering never duplicates IDs, joins code phrases or touches protected markup", () => {
+  for (const html of [
+    '<p><em id="note">a <a href="#x">b</a> c</em></p>',
+    "<p><code>a</code><code>b</code></p>",
+    '<p><strong>a <strong class="k">b</strong></strong></p>',
+    '<table><caption><em><a href="#x">Cap</a></em></caption><tbody><tr><td>x</td></tr></tbody></table>',
+  ]) expect(normalizeRichDocument(html)).toBe(html);
 });

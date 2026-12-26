@@ -1,3 +1,5 @@
+import { orderInlineMarks } from "./inlineMarks";
+
 /** Only the restricted editor's inline nodes reach the Rust validator. */
 export function plainFragment(text: string): string {
   return text
@@ -348,6 +350,7 @@ export function normalizeRichDocument(html: string): string {
     }
     wrap();
   }
+  orderInlineMarks(doc.body);
   return documentFragment(doc.body.innerHTML);
 }
 
