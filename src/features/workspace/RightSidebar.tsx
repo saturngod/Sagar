@@ -23,6 +23,7 @@ import {
 } from "../../lib/tauri/commands";
 import type { BookResource } from "../../types/project";
 import { relativeResourcePath } from "../translator/bookImages";
+import { BookNamesPanel } from "./BookNamesPanel";
 import { type ChatBridge, ChatPanel } from "./ChatPanel";
 
 /** True when a dropped file path has an accepted image extension. */
@@ -47,18 +48,21 @@ const KFX_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
 
 const TABS: { id: RightSidebarTab; label: string; icon: IconName }[] = [
   { id: "resources", label: "Resources", icon: "image" },
+  { id: "names", label: "Names", icon: "user" },
   { id: "chat", label: "Chat", icon: "chat" },
 ];
 
 /**
  * Right sidebar of the workspace: book resources (images) to insert into
- * the open chapter, and a writing-assistant Chat about that chapter.
+ * the open chapter, the book's name list for AI translation, and a
+ * writing-assistant Chat about the open chapter.
  */
 export function RightSidebar({
   projectId,
   chapterId,
   chapterHref,
   chatBridge,
+  namesRefreshKey,
   tab,
   onTabChange,
   onClose,
@@ -71,6 +75,8 @@ export function RightSidebar({
   chapterHref: string | null;
   /** Reads and replaces the open chapter's draft for Chat. */
   chatBridge: ChatBridge;
+  /** Changes when the name list may have been edited in Book Settings. */
+  namesRefreshKey?: boolean;
   tab: RightSidebarTab;
   onTabChange: (tab: RightSidebarTab) => void;
   onClose: () => void;
@@ -115,10 +121,12 @@ export function RightSidebar({
               aria-selected={tab === item.id}
               aria-controls={`${baseId}-panel-${item.id}`}
               tabIndex={tab === item.id ? 0 : -1}
+              aria-label={t(item.label)}
+              title={t(item.label)}
               onClick={() => onTabChange(item.id)}
             >
               <Icon name={item.icon} size={16} />
-              {t(item.label)}
+              <span>{t(item.label)}</span>
             </button>
           ))}
         </div>
@@ -144,6 +152,8 @@ export function RightSidebar({
             chapterHref={chapterHref}
             onInsertImage={onInsertImage}
           />
+        ) : tab === "names" ? (
+          <BookNamesPanel projectId={projectId} refreshKey={namesRefreshKey} />
         ) : (
           <ChatPanel projectId={projectId} chapterId={chapterId} bridge={chatBridge} />
         )}

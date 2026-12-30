@@ -20,6 +20,9 @@ const MAX_SOURCE_WORDS: usize = 8;
 pub struct GlossaryTerm {
     pub source: String,
     pub target: String,
+    /// Match capitals exactly. Set for entries of the book's name list, so
+    /// the person "Will" never replaces the verb "will".
+    pub exact_case: bool,
 }
 
 /// Reads term pairs from book-wide and current-run instructions. Current-run
@@ -60,7 +63,7 @@ pub fn terms_used(html: &str, terms: &[GlossaryTerm]) -> usize {
         .count()
 }
 
-fn same_source(a: &str, b: &str) -> bool {
+pub(super) fn same_source(a: &str, b: &str) -> bool {
     if a.is_ascii() && b.is_ascii() {
         a.eq_ignore_ascii_case(b)
     } else {
@@ -128,7 +131,11 @@ fn pair(source: &str, target: &str) -> Option<GlossaryTerm> {
         && source != target
         && source.split_whitespace().count() <= MAX_SOURCE_WORDS
         && !source.contains(['<', '>', '&']))
-    .then_some(GlossaryTerm { source, target })
+    .then_some(GlossaryTerm {
+        source,
+        target,
+        exact_case: false,
+    })
 }
 
 /// Trims spaces, a final full stop and surrounding quotes.
@@ -209,8 +216,9 @@ fn is_raw_text(name: &str) -> bool {
 }
 
 /// Replaces terms in one text node, longest first and without overlaps.
-/// ASCII terms match whole words, ignoring ASCII case; other terms match
-/// exactly, since scripts such as Burmese and Chinese have no word spaces.
+/// ASCII terms match whole words, ignoring ASCII case unless the term asks
+/// for exact case; other terms match exactly, and scripts such as Burmese
+/// and Chinese match anywhere because they have no word spaces.
 fn replace_terms(text: &str, terms: &[GlossaryTerm]) -> (String, usize) {
     let mut out = String::with_capacity(text.len());
     let mut count = 0usize;
@@ -218,7 +226,7 @@ fn replace_terms(text: &str, terms: &[GlossaryTerm]) -> (String, usize) {
     'scan: while at < text.len() {
         let rest = &text[at..];
         for term in terms {
-            if let Some(len) = match_at(text, at, &term.source) {
+            if let Some(len) = match_at(text, at, &term.source, term.exact_case) {
                 out.push_str(&escape(&term.target));
                 count += 1;
                 at += len;
@@ -232,20 +240,31 @@ fn replace_terms(text: &str, terms: &[GlossaryTerm]) -> (String, usize) {
     (out, count)
 }
 
-fn match_at(text: &str, at: usize, source: &str) -> Option<usize> {
-    let rest = &text[at..];
-    if source.is_ascii() {
-        let head = rest.get(..source.len())?;
-        if !head.eq_ignore_ascii_case(source) {
+/// The length of `source` when it starts at byte `at` of `text`.
+pub(super) fn match_at(text: &str, at: usize, source: &str, exact_case: bool) -> Option<usize> {
+    let rest = text.get(at..)?;
+    if source.is_ascii() && !exact_case {
+        if !rest.get(..source.len())?.eq_ignore_ascii_case(source) {
             return None;
         }
-        let before = text[..at].chars().next_back();
-        let after = rest[source.len()..].chars().next();
-        let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
-        (!word(before) && !word(after)).then_some(source.len())
-    } else {
-        rest.starts_with(source).then_some(source.len())
+    } else if !rest.starts_with(source) {
+        return None;
     }
+    // A word ends only next to a letter of a spaced script, so "Mya" is
+    // found in "Mya说" but not in "Myanmar".
+    let joins = |a: Option<char>, b: Option<char>| {
+        a.is_some_and(in_spaced_script) && b.is_some_and(in_spaced_script)
+    };
+    let before = text[..at].chars().next_back();
+    let after = rest[source.len()..].chars().next();
+    (!joins(before, source.chars().next()) && !joins(source.chars().next_back(), after))
+        .then_some(source.len())
+}
+
+/// Letters and digits of scripts that put spaces between words: Latin,
+/// Greek, Cyrillic and Armenian.
+fn in_spaced_script(c: char) -> bool {
+    c.is_alphanumeric() && (c < '\u{0590}' || ('\u{1E00}'..='\u{1FFF}').contains(&c))
 }
 
 /// Text-node escaping; the target term is plain text.
@@ -263,6 +282,7 @@ mod tests {
         GlossaryTerm {
             source: source.into(),
             target: target.into(),
+            exact_case: false,
         }
     }
 
@@ -321,6 +341,17 @@ mod tests {
             "<p id=\"Mya\" title=\"Mya\" class=\"Lotus\">မြ met the <em>ကြာဂိုဏ်း</em>; Myanmar &amp; မြ's ကြာ.</p><!-- Mya --><style>.Mya{}</style>"
         );
         assert_eq!(count, 4);
+    }
+
+    #[test]
+    fn exact_case_terms_and_word_edges_are_respected() {
+        let mut will = term("Will", "ဝီလ်");
+        will.exact_case = true;
+        assert_eq!(
+            apply("<p>Will will go. Willow说Will说</p>", &[will]).0,
+            "<p>ဝီလ် will go. Willow说ဝီလ်说</p>"
+        );
+        assert_eq!(apply("<p>Émilie</p>", &[term("Émi", "x")]).1, 0);
     }
 
     #[test]

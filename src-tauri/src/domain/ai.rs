@@ -320,6 +320,8 @@ pub struct AiTranslationEvent {
     pub message: String,
     /// On `done`: inline formatting or images the proposal is missing.
     pub formatting_loss: Option<FormattingLoss>,
+    /// On `done`: how many new names this run added to the book's name list.
+    pub names_added: usize,
 }
 
 /// Inline formatting or images that a proposal lost compared with what was
@@ -354,6 +356,12 @@ pub struct AiRunPlan {
     pub glossary_terms: usize,
     /// Of those, the terms that appear in this chapter.
     pub glossary_terms_in_chapter: usize,
+    /// Entries in the book's name list.
+    pub names: usize,
+    /// Of those, the names that appear in this chapter and are sent.
+    pub names_in_chapter: usize,
+    /// The book lists names but this model cannot be given them.
+    pub names_not_sent: bool,
     /// Instruction lines that are not term pairs, which this style does not send.
     pub instructions_not_sent: bool,
     /// Book Settings skills exist but this style does not send them.

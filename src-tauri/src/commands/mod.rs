@@ -669,6 +669,41 @@ pub async fn get_book_settings(
     run_blocking(move || services::book_settings::get(&data_dir, &project_id)).await
 }
 #[tauri::command]
+pub async fn list_book_names(
+    app: AppHandle,
+    project_id: String,
+) -> Result<services::book_names::BookNameList, AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || services::book_names::list(&data_dir, &project_id)).await
+}
+#[tauri::command]
+pub async fn save_book_name(
+    app: AppHandle,
+    project_id: String,
+    name: services::book_names::BookNameInput,
+) -> Result<services::book_names::BookName, AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || services::book_names::save(&data_dir, &project_id, name)).await
+}
+#[tauri::command]
+pub async fn delete_book_name(
+    app: AppHandle,
+    project_id: String,
+    name_id: String,
+) -> Result<(), AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || services::book_names::delete(&data_dir, &project_id, &name_id)).await
+}
+#[tauri::command]
+pub async fn set_collect_book_names(
+    app: AppHandle,
+    project_id: String,
+    enabled: bool,
+) -> Result<(), AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || services::book_names::set_collect(&data_dir, &project_id, enabled)).await
+}
+#[tauri::command]
 pub async fn save_book_settings(
     app: AppHandle,
     project_id: String,

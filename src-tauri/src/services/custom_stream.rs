@@ -1462,6 +1462,54 @@ mod tests {
     }
 
     #[test]
+    fn a_new_name_is_listed_and_the_next_run_uses_it() {
+        let dir = tempfile::tempdir().unwrap();
+        synthetic_chapter(dir.path(), "<p>范闲来了。</p><p>范闲走了。</p>");
+        let report = "<sagar-names>\n{\"name\":\"范闲\",\"type\":\"person\",\"label\":\"male\",\"translation\":\"ဖန်ရှန်း\"}\n</sagar-names>\n";
+        let chapter = "<p>ဖန်ရှန်း လာသည်။</p><p>ဖန်ရှန်း သွားသည်။</p>";
+        let (secret, server) = mock_server_sequence(vec![
+            stream(&format!("{report}{chapter}"), "stop"),
+            stream(chapter, "stop"),
+        ]);
+        let copy = || CustomSecret {
+            protocol: secret.protocol.clone(),
+            base_url: secret.base_url.clone(),
+            api_key: secret.api_key.clone(),
+            model: secret.model.clone(),
+            limits: Default::default(),
+            prompt_style: secret.prompt_style.clone(),
+        };
+        let first = run_chapter(dir.path(), copy());
+        let done = first.last().unwrap();
+        assert_eq!((done.kind.as_str(), done.names_added), ("done", 1));
+        assert_eq!(done.proposal_html.as_deref(), Some(chapter));
+        assert!(first.iter().all(|event| {
+            !event
+                .partial_text
+                .as_deref()
+                .unwrap_or_default()
+                .contains("sagar-names")
+        }));
+        let names = crate::services::book_names::list(dir.path(), "p")
+            .unwrap()
+            .names;
+        assert_eq!(names.len(), 1);
+        assert_eq!(names[0].translation, "ဖန်ရှန်း");
+        // The on-device model takes no names, and the dialog says so.
+        let plan =
+            crate::services::ai_translate::plan_ai_translation(dir.path(), "c", "local", None)
+                .unwrap();
+        assert_eq!((plan.names, plan.names_not_sent), (0, true));
+
+        let second = run_chapter(dir.path(), copy());
+        assert_eq!(second.last().unwrap().names_added, 0);
+        let sent = server.join().unwrap();
+        assert!(sent[0].contains("New names report"));
+        assert!(!sent[0].contains("ဖန်ရှန်း"));
+        assert!(sent[1].contains("Book name list") && sent[1].contains("ဖန်ရှန်း"));
+    }
+
+    #[test]
     fn a_long_chapter_is_sent_in_parts_that_fit_the_provider() {
         let dir = tempfile::tempdir().unwrap();
         let body: String = (0..40)

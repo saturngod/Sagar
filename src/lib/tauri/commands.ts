@@ -10,6 +10,9 @@ import type {
 } from "../../types/chapter";
 import type { HealthReport } from "../../types/health";
 import type {
+  BookName,
+  BookNameInput,
+  BookNameList,
   BookResource,
   ChapterChange,
   ChapterSummary,
@@ -413,6 +416,44 @@ export async function saveChapterDocument(
 export async function validateChapterHtml(html: string): Promise<string> {
   try {
     return await invoke<string>("validate_chapter_html", { html });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+export async function listBookNames(projectId: string): Promise<BookNameList> {
+  try {
+    return await invoke<BookNameList>("list_book_names", { projectId });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+export async function saveBookName(
+  projectId: string,
+  name: BookNameInput,
+): Promise<BookName> {
+  try {
+    return await invoke<BookName>("save_book_name", { projectId, name });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+export async function deleteBookName(projectId: string, nameId: string): Promise<void> {
+  try {
+    await invoke("delete_book_name", { projectId, nameId });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
+export async function setCollectBookNames(
+  projectId: string,
+  enabled: boolean,
+): Promise<void> {
+  try {
+    await invoke("set_collect_book_names", { projectId, enabled });
   } catch (error) {
     throw toCommandError(error);
   }

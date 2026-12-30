@@ -151,6 +151,18 @@ for these runs.
 It allow to copy and paste in your MS Word , too.
 ![](./assets/screen4.png)
 
+### Names
+
+Each book has its own name list. Open it in the workspace from the right
+sidebar (**Names**, beside Resources and Chat), or from the library in **Book
+Settings → Names**. It holds the original name, its type (person, city, place
+and so on), a label such as "male" or "big city", and its translation. Before
+an AI translation Sagar finds the listed names in the chapter and sends only
+those, so the list can hold thousands of names. The model reports names that
+are not listed yet in the same answer, and Sagar adds them for the next
+chapters. A run never changes an entry that is already there. Turn off **Add
+new names automatically during AI translation** to manage the list yourself.
+
 ### On-device model (VoxNexus-MT)
 
 Sagar can also translate on this computer with
@@ -166,7 +178,7 @@ model is not bundled. In Settings → Providers → On-device models:
 This model takes no instructions. Sagar sends each paragraph on its own as a
 Markdown line (emphasis, bold and links marked; images and note references kept
 aside), then writes the translated Markdown back into the chapter's original
-XHTML. Book Settings instructions, glossary and skills are not used, and only
+XHTML. Book Settings instructions, names, glossary and skills are not used, and only
 whole-chapter translation is supported. Nothing leaves the computer while it
 translates. VoxNexus-MT has its own license (VoxNexus MT Community License and
 Gemma Terms of Use); read it on the model page before non-personal use.

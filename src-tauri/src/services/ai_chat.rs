@@ -266,7 +266,6 @@ where
     let chapter_id = input.chapter_id.trim().to_string();
     let conn = crate::services::workspace::open_db(data_dir)?;
     let source = crate::storage::ai_translate::translation_source(&conn, &chapter_id)?;
-    drop(conn);
     let snapshot = crate::services::workspace::snapshot_path(data_dir, &source.project_id)?;
 
     let (draft, stashed) = translate::stash_data_images(input.draft_html.trim());
@@ -291,13 +290,20 @@ where
             && html.trim() != draft.trim()
             && html.chars().count() + draft.chars().count() <= MAX_SOURCE_CHARS
     });
-    let request = build_chat_request(
+    let mut request = build_chat_request(
         &source.target_language,
         &source.instructions,
         &draft,
         source_html.as_deref(),
         &input.messages,
     );
+    if let Some(source_html) = source_html.as_deref() {
+        let names = super::book_names::for_text(&conn, &source.project_id, source_html)?;
+        request
+            .instructions
+            .push_str(&super::book_names::guidance(&names.used));
+    }
+    drop(conn);
     let provider = TranslationProvider::prepare(data_dir, &agent)?;
     if provider.is_local() {
         return Err(super::ai_translate::local_unsupported());

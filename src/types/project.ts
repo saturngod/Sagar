@@ -91,6 +91,35 @@ export type BookSettings = {
   batchDelaySecs: number;
 };
 
+export type BookNameKind =
+  | "person"
+  | "city"
+  | "place"
+  | "organization"
+  | "item"
+  | "other";
+
+/** One entry of a book's name list. */
+export type BookName = {
+  id: string;
+  /** The name as written in the original book. */
+  source: string;
+  kind: BookNameKind;
+  /** Free text such as "male" or "big city". */
+  label: string;
+  translation: string;
+  /** `ai` until the user saves the entry. */
+  origin: "user" | "ai";
+};
+
+export type BookNameInput = Omit<BookName, "id" | "origin"> & { id?: string };
+
+export type BookNameList = {
+  names: BookName[];
+  /** AI translation adds new names to the list. */
+  collect: boolean;
+};
+
 export type TranslationSkillKind = "genre" | "language";
 
 export type TranslationSkillSummary = {

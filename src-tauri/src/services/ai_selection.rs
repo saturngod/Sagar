@@ -793,6 +793,7 @@ fn process(
     let work = ai_translate::create_work_dir(&uuid::Uuid::new_v4().to_string())?;
     let result = (|| {
         let mut provider = None;
+        let names = super::book_names::list(data_dir, &run.config.project_id)?.names;
         for item in repo::items(&conn, &run.id)? {
             if matches!(
                 item.state.as_str(),
@@ -856,7 +857,13 @@ fn process(
                 } else {
                     local_after
                 };
-                let prompt = build_prompt(&run.config, &part.source, &before, &after);
+                let mut prompt = build_prompt(&run.config, &part.source, &before, &after);
+                prompt.instructions.push_str(&super::book_names::guidance(
+                    &super::book_names::names_in(
+                        &names,
+                        &format!("{before}\n{}\n{after}", part.source),
+                    ),
+                ));
                 check_request_size(&prompt, 0, provider.as_ref().and_then(|p| p.limits()))?;
                 notify(
                     "progress",

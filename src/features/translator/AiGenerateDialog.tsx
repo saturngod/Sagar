@@ -86,6 +86,7 @@ export function AiGenerateDialog({
   const [phase, setPhase] = useState<Phase>("idle");
   const [proposal, setProposal] = useState<string | null>(null);
   const [formattingLoss, setFormattingLoss] = useState<FormattingLoss | null>(null);
+  const [namesAdded, setNamesAdded] = useState(0);
   const [runPlan, setRunPlan] = useState<AiRunPlan | null>(null);
   /** Latest "Translated X of Y sections…" line of a run sent in parts. */
   const [partProgress, setPartProgress] = useState<string | null>(null);
@@ -323,6 +324,7 @@ export function AiGenerateDialog({
           return;
         }
         setFormattingLoss(loss);
+        setNamesAdded(payload.namesAdded ?? 0);
         setProposal(payload.proposalHtml);
         setPhase("proposal");
         setNotice(null);
@@ -432,6 +434,7 @@ export function AiGenerateDialog({
       // user inserts the proposal.
       setProposal(finished.proposalHtml);
       setFormattingLoss(finished.formattingLoss);
+      setNamesAdded(finished.namesAdded);
       setPhase("proposal");
       setNotice(null);
       ownedJobId.current = finished.jobId;
@@ -485,6 +488,7 @@ export function AiGenerateDialog({
       setNotice(null);
       setProposal(null);
       setFormattingLoss(null);
+      setNamesAdded(0);
       const improveHtml = mode === "improve" ? editor.draft?.html : undefined;
       improveBase.current = improveHtml ?? null;
       // Improve runs always start over; only translation resumes earlier output.
@@ -920,6 +924,14 @@ export function AiGenerateDialog({
                 {formattingLoss ? (
                   <StatusNotice kind="info">
                     {describeFormattingLoss(formattingLoss, t)}
+                  </StatusNotice>
+                ) : null}
+                {namesAdded > 0 ? (
+                  <StatusNotice kind="info">
+                    {t("New names added to this book’s name list: {count}").replace(
+                      "{count}",
+                      String(namesAdded),
+                    )}
                   </StatusNotice>
                 ) : null}
                 <div

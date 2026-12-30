@@ -7,6 +7,7 @@ pub mod ai_limits;
 pub mod ai_selection;
 pub mod ai_translate;
 pub mod authoring;
+pub mod book_names;
 pub mod book_settings;
 mod codex_stream;
 mod custom_stream;

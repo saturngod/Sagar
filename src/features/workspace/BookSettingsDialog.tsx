@@ -24,11 +24,12 @@ import {
   useNow,
 } from "../translator/aiBatch";
 import { batchProgress, batchStateLabel } from "../translator/BatchTranslationBar";
+import { BookNamesPanel } from "./BookNamesPanel";
 import { LanguageField } from "./LanguageDialog";
 import { TranslationSkillPicker } from "./TranslationSkillPicker";
 
-type BookSettingsTab = "metadata" | "instructions" | "batch" | "upload";
-const TABS: BookSettingsTab[] = ["metadata", "instructions", "batch", "upload"];
+type BookSettingsTab = "metadata" | "instructions" | "names" | "batch" | "upload";
+const TABS: BookSettingsTab[] = ["metadata", "instructions", "names", "batch", "upload"];
 
 /** Matches the Rust limit for the pause between batch chapters. */
 const MAX_BATCH_DELAY_SECS = 3600;
@@ -364,6 +365,20 @@ export function BookSettingsDialog({
             type="button"
             className="tab"
             role="tab"
+            disabled={publishing && tab !== "names"}
+            id="book-settings-tab-names"
+            aria-selected={tab === "names"}
+            aria-controls="book-settings-panel-names"
+            tabIndex={tab === "names" ? 0 : -1}
+            onClick={() => setTab("names")}
+          >
+            <Icon name="user" />
+            {t("Names")}
+          </button>
+          <button
+            type="button"
+            className="tab"
+            role="tab"
             disabled={publishing && tab !== "batch"}
             id="book-settings-tab-batch"
             aria-selected={tab === "batch"}
@@ -562,6 +577,8 @@ export function BookSettingsDialog({
                     </p>
                   </details>
                 </div>
+              ) : tab === "names" ? (
+                <BookNamesPanel projectId={project.id} />
               ) : tab === "upload" && ownBook ? (
                 allChapters ? (
                   <PublishOriginalPanel

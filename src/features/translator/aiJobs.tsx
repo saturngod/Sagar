@@ -49,6 +49,8 @@ export type AiJob = {
   improveBase: string | null;
   /** Formatting the finished proposal lost; it then waits for review. */
   formattingLoss: FormattingLoss | null;
+  /** New names the finished run added to the book's name list. */
+  namesAdded: number;
   /** Translated text a failed or cancelled run left, so it can be resumed. */
   partialText: string;
   /** Run instructions, restored when a stopped run is reopened. */
@@ -128,6 +130,7 @@ export function AiJobsProvider({ children }: { children: ReactNode }) {
             message: event.message,
             proposalHtml: event.proposalHtml ?? job.proposalHtml,
             formattingLoss: event.formattingLoss ?? null,
+            namesAdded: event.namesAdded ?? 0,
           };
         }
         if (event.kind === "failed") {
@@ -203,6 +206,7 @@ export function AiJobsProvider({ children }: { children: ReactNode }) {
             foreground: input.foreground ?? true,
             improveBase: input.improveBase ?? null,
             formattingLoss: null,
+            namesAdded: 0,
             partialText: input.partialText ?? "",
             instructions: input.instructions ?? "",
           },

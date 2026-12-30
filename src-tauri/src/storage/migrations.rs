@@ -241,6 +241,26 @@ const MIGRATIONS: &[(i64, &str)] = &[
         "ALTER TABLE ai_custom_providers ADD COLUMN prompt_style TEXT NOT NULL DEFAULT 'general'
              CHECK(prompt_style IN ('general', 'translation_model'));",
     ),
+    // The book's name list: people, places and other proper names with the
+    // one translation every AI run must use. `source_key` is the folded name
+    // that keeps a name from being listed twice.
+    (
+        21,
+        "CREATE TABLE book_names (
+            id          TEXT PRIMARY KEY,
+            project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            source      TEXT NOT NULL,
+            source_key  TEXT NOT NULL,
+            kind        TEXT NOT NULL,
+            label       TEXT NOT NULL DEFAULT '',
+            translation TEXT NOT NULL,
+            origin      TEXT NOT NULL CHECK (origin IN ('user', 'ai')),
+            created_at  TEXT NOT NULL,
+            updated_at  TEXT NOT NULL,
+            UNIQUE (project_id, source_key)
+        );
+        ALTER TABLE projects ADD COLUMN collect_names INTEGER NOT NULL DEFAULT 1;",
+    ),
 ];
 
 /// Highest defined schema version. Currently asserted on by tests; production

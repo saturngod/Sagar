@@ -664,8 +664,8 @@ export function WorkspaceFrame({
         <button
           type="button"
           className="icon-button"
-          aria-label={t("Resources and chat")}
-          title={t("Resources and chat")}
+          aria-label={t("Resources, names and chat")}
+          title={t("Resources, names and chat")}
           aria-expanded={rightOpen}
           aria-controls="workspace-right-sidebar"
           ref={rightToggleRef}
@@ -822,6 +822,7 @@ export function WorkspaceFrame({
                 chapterId={content?.chapterId ?? null}
                 chapterHref={content?.resourceHref ?? null}
                 chatBridge={chatBridge}
+                namesRefreshKey={bookSettingsOpen}
                 tab={rightTab}
                 onTabChange={changeRightTab}
                 onClose={() => {

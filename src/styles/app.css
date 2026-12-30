@@ -5022,6 +5022,90 @@ button {
 }
 
 /* Book Settings → translate all untranslated chapters */
+/* The name list, in the right sidebar and in Book Settings. */
+.book-names {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.book-names__header,
+.book-names__filters,
+.book-names__confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.book-names__hint {
+  margin: 0;
+}
+.book-names__list {
+  margin: 0;
+}
+.book-names__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px var(--space-1) 2px var(--space-3);
+  font-size: var(--text-sm);
+}
+.book-names__row > strong,
+.book-names__translation,
+.book-names__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-book);
+  line-height: 1.9;
+}
+.book-names__meta {
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
+}
+.book-names__confirm {
+  padding: 0 var(--space-3) var(--space-2);
+  font-size: var(--text-sm);
+}
+.book-names__more {
+  align-self: center;
+}
+/* Sidebar width: one name per block, with its buttons beside it. */
+@container (max-width: 500px) {
+  .book-names__row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    row-gap: 0;
+    padding-block: var(--space-2);
+  }
+  .book-names__row > strong,
+  .book-names__translation,
+  .book-names__meta {
+    grid-column: 1;
+    line-height: 1.7;
+  }
+  .book-names__row > .icon-button {
+    grid-row: 1 / span 3;
+    grid-column: 2;
+  }
+  .book-names__row > .icon-button:last-child {
+    grid-column: 3;
+  }
+  .book-names .provider-form__pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .book-names__filters {
+    gap: var(--space-2);
+  }
+  .book-names__filters .library-search {
+    flex: 1 1 130px;
+  }
+  .book-names__filters .library-search input {
+    width: 100%;
+    min-width: 0;
+  }
+}
 .book-settings__batch {
   display: grid;
   gap: var(--space-3);
@@ -5277,6 +5361,7 @@ button {
   background: var(--color-surface);
 }
 .right-sidebar__header {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -5287,6 +5372,7 @@ button {
 .right-sidebar__tabs {
   display: flex;
   gap: 4px;
+  min-width: 0;
 }
 .right-sidebar__tab {
   display: inline-flex;
@@ -5310,6 +5396,27 @@ button {
   background: var(--color-surface-selected);
   color: var(--color-accent);
   font-weight: 600;
+}
+/* Too narrow for three labels: the other tabs keep their icon and tooltip. */
+@container (max-width: 360px) {
+  .right-sidebar__tabs {
+    gap: 2px;
+  }
+  .right-sidebar__tab {
+    min-width: 34px;
+    padding: 0 6px;
+  }
+  .right-sidebar__tab > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .right-sidebar__tab[aria-selected="false"] {
+    flex: none;
+  }
+  .right-sidebar__tab[aria-selected="false"] > span {
+    display: none;
+  }
 }
 .right-sidebar__panel {
   flex: 1;

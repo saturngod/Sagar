@@ -684,4 +684,36 @@ export const my: Record<string, string> = {
     "တိုကင် 1,024 မှ 10,000,000 အတွင်း context window ထည့်ပါ၊ သို့မဟုတ် အလိုအလျောက်အတွက် ကွက်လပ်ထားပါ။",
   "Enter a maximum output of at least 256 tokens, no larger than the context window, or leave it blank for Auto.":
     "အနည်းဆုံး တိုကင် 256 ရှိပြီး context window ထက် မကြီးသော အများဆုံးထွက်ရှိမှု ထည့်ပါ၊ သို့မဟုတ် အလိုအလျောက်အတွက် ကွက်လပ်ထားပါ။",
+  Names: "အမည်များ",
+  "Add name": "အမည်ထည့်ရန်",
+  "Save name": "အမည်သိမ်းရန်",
+  "Loading names…": "အမည်များ ဖွင့်နေသည်…",
+  "AI translation uses these names. The on-device model (VoxNexus-MT) cannot use or add them. Changes are saved right away.":
+    "AI ဘာသာပြန်ရာတွင် ဤအမည်များကို သုံးသည်။ စက်တွင်းမော်ဒယ် (VoxNexus-MT) သည် အမည်များကို မသုံးနိုင်၊ အသစ်လည်း မထည့်နိုင်ပါ။ ပြောင်းလဲမှုများကို ချက်ချင်း သိမ်းသည်။",
+  "names from this book’s list": "ဤစာအုပ်၏ အမည်စာရင်း",
+  "Add new names automatically during AI translation":
+    "AI ဘာသာပြန်စဉ် အမည်အသစ်များကို အလိုအလျောက် ထည့်ရန်",
+  "Search names": "အမည်ရှာရန်",
+  "All types": "အမျိုးအစားအားလုံး",
+  Type: "အမျိုးအစား",
+  Person: "လူ",
+  City: "မြို့",
+  Place: "နေရာ",
+  Organization: "အဖွဲ့အစည်း",
+  Item: "ပစ္စည်း",
+  Other: "အခြား",
+  "No names yet. Translate a chapter with AI, or add a name yourself.":
+    "အမည် မရှိသေးပါ။ AI ဖြင့် အခန်းတစ်ခန်း ဘာသာပြန်ပါ၊ သို့မဟုတ် ကိုယ်တိုင် ထည့်ပါ။",
+  "No names match your search.": "ရှာဖွေမှုနှင့် ကိုက်ညီသော အမည် မရှိပါ။",
+  "Delete this name from the list?": "ဤအမည်ကို စာရင်းမှ ဖျက်မလား။",
+  "Original name": "မူရင်းအမည်",
+  "Label (for example male, female or big city)":
+    "မှတ်ချက် (ဥပမာ male၊ female သို့မဟုတ် big city)",
+  "Show more": "ထပ်ပြရန်",
+  "Names from this book’s list in this chapter: {used} of {total}":
+    "ဤအခန်းရှိ စာအုပ်၏ အမည်စာရင်းမှ အမည်များ- {total} ခုအနက် {used} ခု",
+  "New names added to this book’s name list: {count}":
+    "ဤစာအုပ်၏ အမည်စာရင်းတွင် ထည့်လိုက်သော အမည်အသစ်- {count} ခု",
+  "This name is already in the list. Edit the existing entry instead.":
+    "ဤအမည်သည် စာရင်းတွင် ရှိပြီးသားဖြစ်သည်။ ရှိပြီးသား အမည်ကို ပြင်ပါ။",
 };

@@ -121,6 +121,8 @@ export type AiTranslationEvent = {
   message: string;
   /** On `done`: formatting or images the proposal is missing. */
   formattingLoss: FormattingLoss | null;
+  /** On `done`: new names this run added to the book's name list. */
+  namesAdded: number;
 };
 
 /** Section numbers and element names only; never book text. */
@@ -131,6 +133,12 @@ export type AiRunPlan = {
   sections: number;
   glossaryTerms: number;
   glossaryTermsInChapter: number;
+  /** Entries in the book's name list. */
+  names: number;
+  /** Listed names that appear in this chapter and are sent with it. */
+  namesInChapter: number;
+  /** The book lists names but this model cannot be given them. */
+  namesNotSent: boolean;
   instructionsNotSent: boolean;
   skillsNotSent: boolean;
 };

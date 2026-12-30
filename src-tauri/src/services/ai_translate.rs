@@ -312,6 +312,8 @@ pub(super) struct ChapterPrompt {
     /// Term pairs read from `book` and `current`. The Translation model
     /// style puts them into the text it sends instead of sending lines.
     pub glossary: Vec<super::glossary::GlossaryTerm>,
+    /// Entries of the book's name list that occur in the chapter.
+    pub names: super::book_names::RunNames,
     /// Estimated source tokens per request; `None` sends all that remains.
     pub part_budget: Option<usize>,
 }
@@ -338,7 +340,28 @@ impl ChapterPrompt {
             current,
             skills,
             glossary,
+            names: Default::default(),
             part_budget: None,
+        }
+    }
+
+    pub(super) fn with_names(mut self, names: super::book_names::RunNames) -> Self {
+        self.names = names;
+        self
+    }
+
+    /// Only the General style can report new names: translation models
+    /// follow no instructions beyond "translate this".
+    pub(super) fn reports_names(&self) -> bool {
+        self.names.collect && !self.translation_model
+    }
+
+    /// Splits the names report from an answer, when one was asked for.
+    fn split_answer(&self, answer: &str) -> (String, Vec<super::book_names::ReportedName>) {
+        if self.reports_names() {
+            super::book_names::split_report(answer)
+        } else {
+            (answer.to_string(), Vec::new())
         }
     }
 
@@ -389,21 +412,33 @@ impl ChapterPrompt {
     pub(super) fn request(&self, body_html: &str) -> AiRequest {
         if self.translation_model {
             // Only the request changes: the source and its snapshot never do.
-            let (body_html, _) = super::glossary::apply(body_html, &self.glossary);
+            let terms = super::book_names::merge_terms(&self.glossary, &self.names.used);
+            let (body_html, _) = super::glossary::apply(body_html, &terms);
             build_translation_model_request(
                 self.source_language.as_deref(),
                 &self.target_language,
                 &body_html,
             )
         } else {
-            build_book_translation_request_with_skills(
+            let mut request = build_book_translation_request_with_skills(
                 self.source_language.as_deref(),
                 &self.target_language,
                 body_html,
                 &self.book,
                 &self.current,
                 &self.skills,
-            )
+            );
+            request
+                .instructions
+                .push_str(&super::book_names::guidance(&self.names.used));
+            if self.reports_names() {
+                request
+                    .instructions
+                    .push_str(&super::book_names::report_request(&prompt_language(
+                        &self.target_language,
+                    )));
+            }
+            request
         }
     }
 }
@@ -1760,6 +1795,7 @@ fn event(
         partial_text,
         message,
         formatting_loss: None,
+        names_added: 0,
     }
 }
 
@@ -2106,6 +2142,7 @@ pub fn plan_ai_translation(
         crate::services::book_settings::validate_instructions(current_instructions.unwrap_or(""))?;
     let conn = crate::services::workspace::open_db(data_dir)?;
     let (source, body_html) = chapter_source(data_dir, &conn, chapter_id.trim())?;
+    let names = super::book_names::for_text(&conn, &source.project_id, &body_html)?;
     drop(conn);
     let provider = TranslationProvider::prepare(data_dir, &agent)?;
     if provider.is_local() {
@@ -2123,6 +2160,9 @@ pub fn plan_ai_translation(
             sections: top_level_count(&body_html),
             glossary_terms: 0,
             glossary_terms_in_chapter: 0,
+            names_not_sent: names.total > 0,
+            names: 0,
+            names_in_chapter: 0,
             instructions_not_sent: instructions,
             skills_not_sent: !skills.trim().is_empty(),
         });
@@ -2146,6 +2186,7 @@ pub fn plan_ai_translation(
         current.clone(),
         skills,
     )
+    .with_names(names)
     .with_limits(provider.limits());
     Ok(run_plan(&prompt, split_container(&body_html).1))
 }
@@ -2158,6 +2199,9 @@ fn run_plan(prompt: &ChapterPrompt, body_html: &str) -> crate::domain::AiRunPlan
         sections: top_level_count(body_html),
         glossary_terms: prompt.glossary.len(),
         glossary_terms_in_chapter: super::glossary::terms_used(body_html, &prompt.glossary),
+        names: prompt.names.total,
+        names_in_chapter: prompt.names.used.len(),
+        names_not_sent: false,
         instructions_not_sent: translation_model
             && (super::glossary::has_other_lines(&prompt.book)
                 || super::glossary::has_other_lines(&prompt.current)),
@@ -2261,7 +2305,12 @@ where
         content.to_string(),
         closing.to_string(),
     );
-    let chapter_prompt = ChapterPrompt::new(
+    let names = if continuable {
+        super::book_names::for_text(&conn, &source.project_id, &body_html)?
+    } else {
+        Default::default()
+    };
+    let mut chapter_prompt = ChapterPrompt::new(
         provider.translation_model_prompt(),
         source.source_language.clone(),
         source.target_language.clone(),
@@ -2269,6 +2318,7 @@ where
         current_instructions.clone(),
         skill_guidance,
     )
+    .with_names(names)
     .with_limits(provider.limits());
     // Improve runs revise the whole draft in one pass; Retry restarts them.
     let (prefix, prompt, stashed_images) = if let Some(draft) = improve_html {
@@ -2310,6 +2360,7 @@ where
     let thread_job_id = job_id.clone();
 
     let chapter_id = input.chapter_id.trim().to_string();
+    let data_dir = data_dir.to_path_buf();
     std::thread::spawn(move || {
         let finish = |kind: &str,
                       proposal_html: Option<String>,
@@ -2348,6 +2399,18 @@ where
                 ),
             );
         }
+        if !chapter_prompt.names.used.is_empty() {
+            finish(
+                "status",
+                None,
+                None,
+                format!(
+                    "Using {} names from the book's name list.",
+                    chapter_prompt.names.used.len()
+                ),
+            );
+        }
+        let mut reported_names = Vec::new();
         let work_dir = match create_work_dir(&thread_job_id) {
             Ok(dir) => dir,
             Err(error) => {
@@ -2379,6 +2442,12 @@ where
                     ));
                 }
                 streamed = kept.as_bytes().to_vec();
+                // What the user sees: the chapter without the names report.
+                let visible = |streamed: &[u8]| {
+                    let answer =
+                        String::from_utf8_lossy(streamed.get(kept.len()..).unwrap_or_default());
+                    format!("{kept}{}", chapter_prompt.split_answer(&answer).0)
+                };
                 let answer = provider.execute(
                     &model,
                     &request,
@@ -2395,7 +2464,7 @@ where
                                 &chapter_id,
                                 "stream",
                                 None,
-                                Some(String::from_utf8_lossy(&streamed).to_string()),
+                                Some(visible(&streamed)),
                                 String::new(),
                             ));
                         }
@@ -2405,10 +2474,21 @@ where
                 let combined = match answer {
                     Ok(result) => {
                         let decoded = String::from_utf8_lossy(&result);
-                        format!("{kept}{}", strip_code_fences(&decoded))
+                        let (chapter, names) = chapter_prompt.split_answer(&decoded);
+                        let combined = format!("{kept}{}", strip_code_fences(&chapter));
+                        // The next part must use the names of this one.
+                        chapter_prompt.names.learn(&names, &content, &combined);
+                        reported_names.extend(names);
+                        combined
                     }
                     Err(error) => {
-                        streamed = resumable_output(&kept, &streamed).into_bytes();
+                        let answer =
+                            String::from_utf8_lossy(streamed.get(kept.len()..).unwrap_or_default());
+                        let (chapter, names) = chapter_prompt.split_answer(&answer);
+                        reported_names.extend(names);
+                        streamed =
+                            resumable_output(&kept, format!("{kept}{chapter}").as_bytes())
+                                .into_bytes();
                         break Err(error);
                     }
                 };
@@ -2471,6 +2551,24 @@ where
             ))
         });
         let _ = std::fs::remove_dir_all(&work_dir);
+        // Names are listed before the run ends, so the next chapter of a
+        // batch already uses them. A stopped run lists the names of the
+        // sections it kept, because Resume builds on those sections. A
+        // failure here must not lose the translation.
+        let names_added = {
+            let translated = match &outcome {
+                Ok(proposal) => proposal.clone(),
+                Err(_) => String::from_utf8_lossy(&streamed).to_string(),
+            };
+            super::book_names::record(
+                &data_dir,
+                &source.project_id,
+                &reported_names,
+                &body_html,
+                &translated,
+            )
+            .unwrap_or(0)
+        };
         match outcome {
             Err(error) if error.code == "translation_cancelled" => {
                 // Keep the finished sections so the run can be resumed.
@@ -2503,6 +2601,12 @@ where
                 done.formatting_loss =
                     formatting_loss(improve_base.as_deref().unwrap_or(&body_html), &proposal);
                 done.proposal_html = Some(proposal);
+                done.names_added = names_added;
+                if names_added > 0 {
+                    done.message = format!(
+                        "Proposal ready. New names added to this book’s name list: {names_added}."
+                    );
+                }
                 emit(done);
                 if let Ok(mut jobs) = JOBS.lock() {
                     jobs.remove(&thread_job_id);
@@ -2556,7 +2660,7 @@ where
         send(
             "status",
             None,
-            "On-device model: each paragraph is sent on its own as Markdown, without instructions, glossary or skills.".to_string(),
+            "On-device model: each paragraph is sent on its own as Markdown, without instructions, names, glossary or skills.".to_string(),
         );
         let mut streamed = String::new();
         let mut last_emit = Instant::now()
@@ -3251,6 +3355,9 @@ mod tests {
                 sections: 60,
                 glossary_terms: 2,
                 glossary_terms_in_chapter: 1,
+                names: 0,
+                names_in_chapter: 0,
+                names_not_sent: false,
                 instructions_not_sent: true,
                 skills_not_sent: true,
             }

@@ -135,7 +135,7 @@ export function saveAutoUpdateCheck(enabled: boolean): void {
   write(KEYS.autoUpdateCheck, enabled ? "1" : "0");
 }
 
-export type RightSidebarTab = "resources" | "chat";
+export type RightSidebarTab = "resources" | "names" | "chat";
 
 export function loadRightSidebarWidth(): number {
   const value = Number(read(KEYS.rightSidebarWidth));
@@ -147,7 +147,8 @@ export function saveRightSidebarWidth(value: number): void {
 }
 
 export function loadRightSidebarTab(): RightSidebarTab {
-  return read(KEYS.rightSidebarTab) === "chat" ? "chat" : "resources";
+  const value = read(KEYS.rightSidebarTab);
+  return value === "chat" || value === "names" ? value : "resources";
 }
 
 export function saveRightSidebarTab(tab: RightSidebarTab): void {

@@ -5,10 +5,19 @@ type Translate = (message: string) => string;
 /**
  * Lines for the dialog before Generate, e.g. "Translation model · about 4
  * parts · glossary terms in this chapter: 12 of 15" and what is not sent.
- * The General style sends everything in one request, so it has no lines.
+ * The General style sends everything in one request, so it only says how many
+ * listed names go with the chapter.
  */
 export function describeRunPlan(plan: AiRunPlan, t: Translate): string[] {
-  if (!plan.translationModel) return [];
+  const names =
+    plan.names > 0
+      ? [
+          t("Names from this book’s list in this chapter: {used} of {total}")
+            .replace("{used}", String(plan.namesInChapter))
+            .replace("{total}", String(plan.names)),
+        ]
+      : [];
+  if (!plan.translationModel) return names;
   const summary = [
     t("Translation model"),
     plan.parts > 1
@@ -22,10 +31,11 @@ export function describeRunPlan(plan: AiRunPlan, t: Translate): string[] {
         .replace("{total}", String(plan.glossaryTerms)),
     );
   }
-  const lines = [summary.join(" · ")];
+  const lines = [summary.join(" · "), ...names];
   const notSent = [
     plan.instructionsNotSent ? t("instructions other than glossary terms") : null,
     plan.skillsNotSent ? t("skills") : null,
+    plan.namesNotSent ? t("names from this book’s list") : null,
   ].filter((item): item is string => item !== null);
   if (notSent.length > 0) {
     lines.push(

@@ -6,6 +6,9 @@ let resources = [
   { href: "OEBPS/images/cover.png", name: "cover.png", mediaType: "image/png", size: 52000, origin: "added" },
   { href: "OEBPS/art/map.jpg", name: "map.jpg", mediaType: "image/jpeg", size: null, origin: "book" },
 ];
+let nameLoads = 0;
+let bookNames = [{ id: "n1", source: "Aung Aung", kind: "person", label: "male", translation: "အောင်အောင်", origin: "ai" }];
+let aiEvent: ((event: { payload: { kind: string } }) => void) | null = null;
 mock.module("@tauri-apps/api/core", () => ({
   convertFileSrc: (path: string, scheme: string) => `${scheme}://${path}`,
   invoke: async (command: string, args?: Record<string, unknown>) => {
@@ -13,6 +16,10 @@ mock.module("@tauri-apps/api/core", () => ({
     if (command === "add_book_resources") {
       expect(args?.paths).toEqual(["/tmp/New Photo.png"]);
       return [{ href: "OEBPS/images/new-photo.png", name: "new-photo.png", mediaType: "image/png", size: 2048, origin: "added" }];
+    }
+    if (command === "list_book_names") {
+      nameLoads += 1;
+      return { collect: true, names: bookNames.map((item) => ({ ...item })) };
     }
     if (command === "list_ai_providers") return { cli: [], custom: [] };
     if (command === "get_translation_selection") return null;
@@ -22,7 +29,7 @@ mock.module("@tauri-apps/api/core", () => ({
     throw new Error(`Unexpected command: ${command}`);
   },
 }));
-mock.module("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
+mock.module("@tauri-apps/api/event", () => ({ listen: async (_name: string, handler: typeof aiEvent) => { aiEvent = handler; return () => {}; } }));
 let dragHandler: ((event: { payload: Record<string, unknown> }) => void) | null = null;
 mock.module("@tauri-apps/api/webview", () => ({
   getCurrentWebview: () => ({
@@ -54,7 +61,7 @@ test("Resources lists, adds and inserts images; Chat asks for a model first", as
   document.body.append(container);
   const root = createRoot(container);
   const inserted: [string, string][] = [];
-  let tab: "resources" | "chat" = "resources";
+  let tab: "resources" | "names" | "chat" = "resources";
   const render = () => root.render(createElement(RightSidebar, {
     projectId: "p1", chapterId: "c1", chapterHref: "OEBPS/text/c1.xhtml", tab, chatBridge,
     onTabChange: (next) => { tab = next; render(); }, onClose: () => {},
@@ -87,7 +94,21 @@ test("Resources lists, adds and inserts images; Chat asks for a model first", as
     expect(document.querySelector(".dialog")?.textContent).toContain("is used in Chapter 1");
     expect(container.querySelectorAll(".resources__item").length).toBe(3);
 
-    const chatTab = container.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="false"]')!;
+    const namesTab = container.querySelector<HTMLButtonElement>('[role="tab"][aria-label="Names"]')!;
+    await act(async () => namesTab.click());
+    await flush();
+    expect(container.querySelector(".book-names__row")?.textContent).toContain("အောင်အောင်");
+    // Names an AI run adds appear when it ends, without reopening the tab.
+    bookNames = [...bookNames, { id: "n2", source: "Yangon", kind: "city", label: "big city", translation: "ရန်ကုန်", origin: "ai" }];
+    const loads = nameLoads;
+    await act(async () => aiEvent?.({ payload: { kind: "stream" } }));
+    await flush();
+    expect(nameLoads).toBe(loads);
+    await act(async () => aiEvent?.({ payload: { kind: "done" } }));
+    await flush();
+    expect(container.querySelectorAll(".book-names__row").length).toBe(2);
+
+    const chatTab = container.querySelector<HTMLButtonElement>('[role="tab"][aria-label="Chat"]')!;
     await act(async () => chatTab.click());
     await flush();
     expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("Chat");
