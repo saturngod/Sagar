@@ -46,7 +46,7 @@ import { isUploadActive, useUploadAll } from "../sagarnet/uploadAll";
 import { AiBackgroundBar } from "../translator/AiBackgroundBar";
 import { useAiBatch } from "../translator/aiBatch";
 import { BatchTranslationBar } from "../translator/BatchTranslationBar";
-import { plainFragment } from "../translator/richText";
+import { hasContent, plainFragment } from "../translator/richText";
 import { type InsertImage, TargetPane } from "../translator/TargetPane";
 import { useChapterEditor } from "../translator/useChapterEditor";
 import { BookSettingsDialog } from "./BookSettingsDialog";
@@ -153,6 +153,9 @@ export function WorkspaceFrame({
   const [chapterError, setChapterError] = useState<string | null>(null);
   const authoring =
     projectState.status === "ready" && projectState.project.kind === "original";
+  // The user enters the original of this book, so its pane is an editor too.
+  const customTranslation =
+    projectState.status === "ready" && projectState.project.kind === "custom_translation";
   // A book written in Sagar has no original text, so only the editor shows.
   const panes = authoring ? { original: false, translation: true } : visiblePanes;
   const bothPanesVisible = panes.original && panes.translation;
@@ -193,7 +196,7 @@ export function WorkspaceFrame({
           return;
         }
         setProjectState({ status: "ready", project, chapters });
-        if (project.kind === "original") setSidebarVisible(true);
+        if (project.kind !== "translation") setSidebarVisible(true);
         const initial =
           lastChapterId && chapters.some((chapter) => chapter.id === lastChapterId)
             ? lastChapterId
@@ -219,9 +222,20 @@ export function WorkspaceFrame({
     };
   }, [loadChapter, projectId]);
 
-  const editor = useChapterEditor(
-    contentState.status === "ready" ? contentState.content : null,
-  );
+  const loadedContent = contentState.status === "ready" ? contentState.content : null;
+  const editor = useChapterEditor(loadedContent);
+  const sourceEditor = useChapterEditor(loadedContent, "source");
+  const flushTranslation = editor.flushAll;
+  const flushSource = sourceEditor.flushAll;
+  /** Saves both sides of the chapter; false if either could not be saved. */
+  const flushAll = useCallback(async () => {
+    const saved = await Promise.all([flushSource(), flushTranslation()]);
+    return saved.every(Boolean);
+  }, [flushSource, flushTranslation]);
+  const saveIndicator =
+    (["error", "saving", "unsaved"] as const).find(
+      (state) => editor.indicator === state || sourceEditor.indicator === state,
+    ) ?? "saved";
 
   // "Translate all chapters" saves drafts in the background: refresh chapter
   // progress, and reload the open chapter when it received a result and has
@@ -273,12 +287,31 @@ export function WorkspaceFrame({
       !draft.dirty &&
       !editorRef.current.appending
     ) {
-      loadChapter(batchSaved.chapterId);
+      if (!customTranslation) loadChapter(batchSaved.chapterId);
+      else {
+        // Keep both editors open: the user may be typing the next original.
+        const sequence = loadSequence.current;
+        void getChapter(projectId, batchSaved.chapterId)
+          .then((content) => {
+            const open = editorRef.current.draft;
+            if (
+              sequence !== loadSequence.current ||
+              open?.chapterId !== content.chapterId ||
+              open.dirty
+            )
+              return;
+            contentRef.current = content;
+            setContentState({ status: "ready", content });
+          })
+          .catch(() => {
+            // The saved translation shows when the chapter is next opened.
+          });
+      }
     }
     return () => {
       current = false;
     };
-  }, [batchSaved, loadChapter, projectId]);
+  }, [batchSaved, customTranslation, loadChapter, projectId]);
 
   useSyncedScroll(
     sourceScrollRef,
@@ -362,8 +395,7 @@ export function WorkspaceFrame({
       chapterSwitchingRef.current = true;
       setChapterSwitching(true);
       setReadingNavigationFailed(false);
-      void editor
-        .flushAll()
+      void flushAll()
         .then((ok) => {
           if (!ok) {
             setReadingNavigationFailed(true);
@@ -378,31 +410,34 @@ export function WorkspaceFrame({
           setChapterSwitching(false);
         });
     },
-    [activeChapterId, editor, loadChapter],
+    [activeChapterId, flushAll, loadChapter],
   );
 
   const reloadAfterConflict = useCallback(() => {
-    if (activeChapterId !== null) {
-      loadChapter(activeChapterId);
-    }
-  }, [activeChapterId, loadChapter]);
+    if (activeChapterId === null) return;
+    // Reloading replaces both sides; save the one without the conflict first.
+    void flushAll().finally(() => loadChapter(activeChapterId));
+  }, [activeChapterId, flushAll, loadChapter]);
 
   // The AI dialog follows the active chapter; opening it for another chapter
   // switches to that chapter first.
   const openAiForChapter = useCallback(
     (chapterId: string) => {
       if (chapterId === activeChapterId) {
-        setAiChapterId(chapterId);
+        // AI reads the saved original.
+        void flushSource().then((ok) => {
+          if (ok) setAiChapterId(chapterId);
+        });
         return;
       }
-      void editor.flushAll().then((ok) => {
+      void flushAll().then((ok) => {
         if (!ok) return;
         setActiveChapterId(chapterId);
         loadChapter(chapterId);
         setAiChapterId(chapterId);
       });
     },
-    [activeChapterId, editor, loadChapter],
+    [activeChapterId, flushAll, flushSource, loadChapter],
   );
 
   useEffect(() => {
@@ -414,12 +449,12 @@ export function WorkspaceFrame({
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
-        void editor.flushAll();
+        void flushAll();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editor]);
+  }, [flushAll]);
 
   const persistSidebar = useCallback((value: number) => {
     setSidebarWidth(value);
@@ -469,32 +504,33 @@ export function WorkspaceFrame({
     }
   }, []);
 
-  const chapterManagement: ChapterManagement | undefined = authoring
-    ? {
-        busy: chapterBusy || chapterSwitching,
-        onAdd: () => setChapterDialog({ kind: "add" }),
-        onRename: (chapter) => setChapterDialog({ kind: "rename", chapter }),
-        onDelete: (chapter) => setChapterDialog({ kind: "delete", chapter }),
-        onMove: (chapter, offset) => {
-          void runChapterChange(async () => {
-            try {
-              const change = await moveBookChapter(projectId, chapter.id, offset);
-              applyChapterChange(change, null);
-            } catch (error) {
-              setChapterError(
-                error instanceof CommandError
-                  ? error.message
-                  : t("The chapter could not be moved."),
-              );
-            }
-          });
-        },
-      }
-    : undefined;
+  const chapterManagement: ChapterManagement | undefined =
+    authoring || customTranslation
+      ? {
+          busy: chapterBusy || chapterSwitching,
+          onAdd: () => setChapterDialog({ kind: "add" }),
+          onRename: (chapter) => setChapterDialog({ kind: "rename", chapter }),
+          onDelete: (chapter) => setChapterDialog({ kind: "delete", chapter }),
+          onMove: (chapter, offset) => {
+            void runChapterChange(async () => {
+              try {
+                const change = await moveBookChapter(projectId, chapter.id, offset);
+                applyChapterChange(change, null);
+              } catch (error) {
+                setChapterError(
+                  error instanceof CommandError
+                    ? error.message
+                    : t("The chapter could not be moved."),
+                );
+              }
+            });
+          },
+        }
+      : undefined;
 
   const chapters = projectState.status === "ready" ? projectState.chapters : [];
   const project = projectState.status === "ready" ? projectState.project : null;
-  const content = contentState.status === "ready" ? contentState.content : null;
+  const content = loadedContent;
   const activeIndex = chapters.findIndex((chapter) => chapter.id === activeChapterId);
   const activeChapter = chapters[activeIndex] ?? null;
   const previousChapter = activeIndex > 0 ? chapters[activeIndex - 1] : undefined;
@@ -519,7 +555,7 @@ export function WorkspaceFrame({
           aria-label={t("Back to library")}
           title={t("Back to library")}
           onClick={() => {
-            void editor.flushAll().then((ok) => {
+            void flushAll().then((ok) => {
               if (ok) onBackToLibrary();
             });
           }}
@@ -574,16 +610,16 @@ export function WorkspaceFrame({
           </div>
         </div>
         <span
-          className={`workspace__save workspace__save--${editor.indicator}`}
+          className={`workspace__save workspace__save--${saveIndicator}`}
           role="status"
           aria-live="polite"
         >
-          {t(SAVE_LABEL[editor.indicator])}
+          {t(SAVE_LABEL[saveIndicator])}
         </span>
         {project ? (
           <BookExportMenu
             project={project}
-            onFlushSaves={editor.flushAll}
+            onFlushSaves={flushAll}
             disabled={projectState.status !== "ready"}
           />
         ) : null}
@@ -756,15 +792,35 @@ export function WorkspaceFrame({
                 : undefined
             }
           >
-            <SourcePane
-              content={content}
-              loading={contentState.status === "loading"}
-              error={contentState.status === "error" ? contentState.message : null}
-              onRetry={reloadAfterConflict}
-              immersive={readingPane === "original"}
-              onEnterReadingMode={(trigger) => enterReadingMode("original", trigger)}
-              scrollRef={sourceScrollRef}
-            />
+            {customTranslation ? (
+              <TargetPane
+                side="source"
+                projectId={projectId}
+                content={content}
+                loading={contentState.status === "loading"}
+                error={contentState.status === "error" ? contentState.message : null}
+                onRetry={reloadAfterConflict}
+                onReloadAfterConflict={reloadAfterConflict}
+                editor={sourceEditor}
+                scrollRef={sourceScrollRef}
+                immersive={readingPane === "original"}
+                onEnterReadingMode={(trigger) => enterReadingMode("original", trigger)}
+                aiOpen={false}
+                onOpenAi={() => {}}
+                onCloseAi={() => {}}
+                sourceLanguage={project?.sourceLanguage}
+              />
+            ) : (
+              <SourcePane
+                content={content}
+                loading={contentState.status === "loading"}
+                error={contentState.status === "error" ? contentState.message : null}
+                onRetry={reloadAfterConflict}
+                immersive={readingPane === "original"}
+                onEnterReadingMode={(trigger) => enterReadingMode("original", trigger)}
+                scrollRef={sourceScrollRef}
+              />
+            )}
           </div>
           {bothPanesVisible && !readingPane ? (
             <Splitter
@@ -793,10 +849,15 @@ export function WorkspaceFrame({
               onEnterReadingMode={(trigger) => enterReadingMode("translation", trigger)}
               aiOpen={aiChapterId !== null && aiChapterId === content?.chapterId}
               onOpenAi={() => {
-                if (content) setAiChapterId(content.chapterId);
+                if (content) openAiForChapter(content.chapterId);
               }}
               onCloseAi={() => setAiChapterId(null)}
               authoring={authoring}
+              aiBlockedReason={
+                customTranslation && !hasContent(sourceEditor.draft?.html ?? "")
+                  ? t("Add the original text first, then translate it with AI.")
+                  : undefined
+              }
               insertImageRef={insertImageRef}
             />
           </div>
@@ -913,7 +974,9 @@ export function WorkspaceFrame({
               </button>
             }
           >
-            {editor.draft?.error ?? t("Couldn't save · see chapter")}
+            {editor.draft?.error ??
+              sourceEditor.draft?.error ??
+              t("Couldn't save · see chapter")}
           </StatusNotice>
         </div>
       ) : null}
@@ -945,7 +1008,7 @@ export function WorkspaceFrame({
           onClose={() => setChapterDialog(null)}
           onSubmit={async (title) => {
             // Save the open chapter before switching to the new one.
-            if (!(await editor.flushAll())) {
+            if (!(await flushAll())) {
               throw new Error(t("Save the current chapter before adding another."));
             }
             await runChapterChange(async () => {
@@ -980,7 +1043,7 @@ export function WorkspaceFrame({
           onClose={() => setChapterDialog(null)}
           onConfirm={async () => {
             // Settle pending saves so no autosave targets the deleted chapter.
-            if (!(await editor.flushAll())) {
+            if (!(await flushAll())) {
               throw new Error(t("Save the current chapter before deleting."));
             }
             await runChapterChange(async () => {
@@ -1012,7 +1075,7 @@ export function WorkspaceFrame({
         <BookSettingsDialog
           project={project}
           onClose={() => setBookSettingsOpen(false)}
-          onFlush={editor.flushAll}
+          onFlush={flushAll}
           onSaved={(updated) =>
             setProjectState((current) =>
               current.status === "ready" ? { ...current, project: updated } : current,
@@ -1024,7 +1087,7 @@ export function WorkspaceFrame({
         <PublishOriginalDialog
           project={project}
           chapters={chapters}
-          onFlush={editor.flushAll}
+          onFlush={flushAll}
           onClose={() => setPublishOpen(false)}
         />
       ) : null}
@@ -1040,10 +1103,10 @@ export function WorkspaceFrame({
             setSharingOpen(null);
             setSharingResult(message);
           }}
-          onFlush={editor.flushAll}
+          onFlush={flushAll}
           onApply={async ({ content, content_format_version }) => {
             if (
-              !(await editor.flushAll()) ||
+              !(await flushAll()) ||
               editor.draft?.chapterId !== activeChapterId ||
               editor.appending
             )
@@ -1056,7 +1119,7 @@ export function WorkspaceFrame({
                     .map((paragraph) => `<p>${plainFragment(paragraph)}</p>`)
                     .join(""),
             );
-            return editor.flushAll();
+            return flushAll();
           }}
         />
       ) : null}

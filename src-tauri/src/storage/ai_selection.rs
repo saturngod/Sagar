@@ -62,9 +62,13 @@ fn decode<T: serde::de::DeserializeOwned>(value: &str) -> Result<T, AppError> {
     })
 }
 
+/// Identifies the source a run was prepared from. An editable original changes
+/// its hash with every edit in any chapter, so it uses the project instead:
+/// `drop_units` removes results whose own source text changed.
 pub fn source_fingerprint(conn: &Connection, project: &str) -> Result<String, AppError> {
     Ok(conn.query_row(
-        "SELECT source_sha256 FROM projects WHERE id=?1",
+        "SELECT CASE WHEN kind='custom_translation' THEN 'custom:'||id ELSE source_sha256 END
+         FROM projects WHERE id=?1",
         [project],
         |r| r.get(0),
     )?)
@@ -124,6 +128,24 @@ pub fn replace_unit(
     conn.execute(
         "UPDATE ai_selection_units SET source_order=?1, locator=?2, fingerprint=?3, data=?4 WHERE id=?5 AND chapter_id=?6",
         params![unit.order, unit.locator, fingerprint, json(unit)?, unit.id, chapter],
+    )?;
+    Ok(())
+}
+
+/// Removes units whose source text no longer exists, with their results, and
+/// frees the locators of the remaining units so they can be reassigned.
+pub fn drop_units(conn: &Connection, chapter: &str, removed: &[&str]) -> Result<(), AppError> {
+    for id in removed {
+        conn.execute("DELETE FROM ai_selection_units WHERE id=?1", [id])?;
+    }
+    conn.execute(
+        "DELETE FROM ai_selection_runs WHERE chapter_id=?1
+           AND NOT EXISTS (SELECT 1 FROM ai_selection_items WHERE run_id=ai_selection_runs.id)",
+        [chapter],
+    )?;
+    conn.execute(
+        "UPDATE ai_selection_units SET locator='moving:'||id WHERE chapter_id=?1",
+        [chapter],
     )?;
     Ok(())
 }

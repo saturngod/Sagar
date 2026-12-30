@@ -18,7 +18,7 @@ pub struct NewProject {
     pub source_language: Option<String>,
     pub target_language: String,
     pub created_at: String,
-    /// `translation` or `original`.
+    /// `translation`, `original` or `custom_translation`.
     pub kind: String,
 }
 

@@ -35,6 +35,8 @@ pub struct ChapterContent {
     pub preview_html: String,
     pub images: Vec<ChapterImage>,
     pub document: ChapterDocument,
+    /// Editable original text; only for `custom_translation` books.
+    pub source: Option<ChapterDocument>,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]

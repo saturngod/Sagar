@@ -69,6 +69,9 @@ the tagged commit itself and blocks mismatched tags before they reach CI.
 
 ## How it works
 
+1. **No EPUB?** Choose Library → New book → **To Translate Book**, add your own
+   chapters, and paste or import (.txt, .html) the original text of each one on
+   the left. Translation, AI, export and SagarNet then work as for an import.
 1. **Import** — open a DRM-free, reflowable EPUB 3 file. The app validates the
 archive safely, reads metadata/manifest/spine/navigation, copies an
 immutable snapshot into app-owned storage, and detects translatable blocks

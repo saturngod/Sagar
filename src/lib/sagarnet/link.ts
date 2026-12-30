@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { ChapterSummary, ProjectSummary } from "../../types/project";
 
 export type SagarNetVisibility = "public" | "private";
 
@@ -88,6 +89,30 @@ export function recordUpload(
       [chapterId]: upload,
     },
   });
+}
+
+/**
+ * An `exact` link as it should be saved. The user can reorder, add and delete
+ * chapters of a book whose original they enter, so reading position would soon
+ * point to the wrong SagarNet chapter: link each chapter by its ID instead,
+ * while both sides still have the same order.
+ */
+export async function pinnedLink(
+  project: Pick<ProjectSummary, "kind">,
+  local: Pick<ChapterSummary, "id" | "spineIndex">[],
+  link: SagarNetLink,
+): Promise<SagarNetLink> {
+  if (project.kind !== "custom_translation" || !link.exact) return link;
+  const remote = await sagarnetRequest<{ id: number; spine_position: number }[]>(
+    "all_chapters",
+    { book: link.book, edition: link.edition },
+  );
+  const chapters: Record<string, number> = {};
+  for (const chapter of local) {
+    const target = linkedChapter(link, chapter, remote);
+    if (target !== undefined) chapters[chapter.id] = target;
+  }
+  return { ...link, exact: false, chapters };
 }
 
 /** SagarNet chapter linked to a local chapter, if any. */

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 /// Largest skill body, in bytes, sent with every AI request. A style skill with
 /// worked Burmese examples needs room (Myanmar script is 3 bytes a letter); the
 /// selection budget counts source paragraphs only, not skill text.
-pub const MAX_BODY_BYTES: usize = 32 * 1024;
+pub const MAX_BODY_BYTES: usize = 60 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,6 +59,7 @@ const BUILTIN: &[(&str, &str)] = builtin!(
     "sagar-danmei",
     "sagar-target-my",
     "sagar-style-mya-than-tint",
+    "sagar-style-maung-tun-thu",
 );
 
 fn invalid(message: impl Into<String>) -> AppError {

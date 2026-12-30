@@ -229,7 +229,11 @@ export function AiBatchProvider({ children }: { children: ReactNode }) {
         try {
           // The user may have translated this chapter since the run began.
           const content = await getChapter(input.projectId, chapter.id);
-          if (hasContent(content.document.html ?? "")) {
+          if (
+            hasContent(content.document.html ?? "") ||
+            // No original text has been added to this chapter yet.
+            (content.source && !hasContent(content.source.html ?? ""))
+          ) {
             skipped += 1;
           } else {
             worked = true;

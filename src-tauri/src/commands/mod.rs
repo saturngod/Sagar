@@ -107,6 +107,26 @@ pub async fn create_book(
     run_blocking(move || services::authoring::create_book(&data_dir, input)).await
 }
 
+/// Saves the original text of a chapter the user entered.
+#[tauri::command]
+pub async fn save_chapter_source(
+    app: AppHandle,
+    chapter_id: String,
+    html: Option<String>,
+    expected_revision: i64,
+) -> Result<SaveResult, AppError> {
+    let data_dir = app_data_dir(&app)?;
+    run_blocking(move || {
+        services::authoring::save_chapter_source(
+            &data_dir,
+            &chapter_id,
+            html.as_deref(),
+            expected_revision,
+        )
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn add_book_chapter(
     app: AppHandle,

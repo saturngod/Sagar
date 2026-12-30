@@ -1,8 +1,10 @@
 import Image from "@tiptap/extension-image";
 import { Table, TableRow } from "@tiptap/extension-table";
+import { DOMParser as ProseMirrorParser } from "@tiptap/pm/model";
 import { type Editor, EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useEffect, useRef, useState } from "react";
+import { textToHtml } from "../../lib/html/original";
 import { BookAnchor } from "./bookAnchor";
 import { BookAttributes } from "./bookAttributes";
 import { BookCode } from "./bookCode";
@@ -27,6 +29,8 @@ export function ChapterEditor({
   onImage,
   active,
   imageBase = "",
+  label = "Chapter translation",
+  pasteAsBook = false,
 }: {
   html: string;
   disabled: boolean;
@@ -35,6 +39,10 @@ export function ChapterEditor({
   onImage: () => void;
   active: boolean;
   imageBase?: string;
+  /** Accessible name of the editor. */
+  label?: string;
+  /** Join lines that were cut to a fixed width when plain text is pasted. */
+  pasteAsBook?: boolean;
 }) {
   const keyHandler = useRef<(event: KeyboardEvent) => boolean>(() => false);
   const [initialHtml] = useState(() => normalizeRichDocument(html) || "<p></p>");
@@ -66,9 +74,21 @@ export function ChapterEditor({
       attributes: {
         class: "chapter-editor",
         role: "textbox",
-        "aria-label": "Chapter translation",
+        "aria-label": label,
         "aria-multiline": "true",
       },
+      ...(pasteAsBook
+        ? {
+            clipboardTextParser: (text, context) => {
+              const wrapper = document.createElement("div");
+              wrapper.innerHTML = textToHtml(text);
+              return ProseMirrorParser.fromSchema(context.doc.type.schema).parseSlice(
+                wrapper,
+                { preserveWhitespace: true, context },
+              );
+            },
+          }
+        : {}),
     },
     onUpdate: ({ editor }) => onChange(documentFragment(editor.getHTML())),
   });

@@ -63,7 +63,7 @@ Use existing dependency versions and Tauri capabilities already present in the s
 
 ## 5. Invariants — never break these
 
-1. **Source immutability:** importing, editing, and exporting never modify the user's original EPUB or its stored snapshot.
+1. **Source immutability:** importing, editing, and exporting never modify the user's original EPUB or its stored snapshot. (A `custom_translation` book has no imported EPUB: the user edits its original, saved in `chapter_sources`, and Sagar regenerates that book's snapshot from it.)
 2. **Loss-aware editing:** no silent loss of `em`, `strong`, anchors/hrefs, IDs, footnotes, ruby, inline elements, images, semantics or meaningful whitespace. If a block cannot round-trip safely, mark it unsupported, preserve it, and warn before export.
 3. **Stable identity:** distinguish `spine item`, XHTML resource, and UI chapter label. A TOC entry is not necessarily a single XHTML file. Persist block IDs created at import; don't use array indices as primary keys.
 4. **Reading order:** derive sequence from OPF `spine`, not ZIP entry order or alphabetical filenames.

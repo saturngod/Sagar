@@ -18,7 +18,8 @@ import type { AppearancePreferences } from "../settings/AppearanceSettings";
 import { StylesheetDialog } from "../stylesheets/StylesheetDialog";
 import { BatchTranslationBar } from "../translator/BatchTranslationBar";
 import { BookSettingsDialog } from "../workspace/BookSettingsDialog";
-import { NewBookDialog } from "./NewBookDialog";
+import { NewBookDialog, type NewBookKind } from "./NewBookDialog";
+import { NewBookMenu } from "./NewBookMenu";
 
 type LibraryView = "table" | "grid";
 const LIBRARY_VIEW_KEY = "sagar.library-view";
@@ -62,7 +63,7 @@ export function LibraryScreen({ onOpenProject, appearance }: LibraryScreenProps)
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [bookSettings, setBookSettings] = useState<ProjectSummary | null>(null);
   const [bookCss, setBookCss] = useState<ProjectSummary | null>(null);
-  const [newBookOpen, setNewBookOpen] = useState(false);
+  const [newBook, setNewBook] = useState<NewBookKind | null>(null);
 
   useEffect(() => {
     try {
@@ -163,14 +164,7 @@ export function LibraryScreen({ onOpenProject, appearance }: LibraryScreenProps)
           >
             <Icon name="settings" />
           </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={importingName !== null}
-            onClick={() => setNewBookOpen(true)}
-          >
-            <Icon name="edit" /> {t("New book")}
-          </button>
+          <NewBookMenu disabled={importingName !== null} onChoose={setNewBook} />
           <button
             type="button"
             className="btn btn--primary"
@@ -292,7 +286,7 @@ export function LibraryScreen({ onOpenProject, appearance }: LibraryScreenProps)
             <h3 className="empty-state__heading">{t("Add your first book")}</h3>
             <p>
               {t(
-                "Import an EPUB to start translating, or start a new book to write your own.",
+                "Import an EPUB to start translating, or start a new book to write your own or translate text you add yourself.",
               )}
             </p>
           </div>
@@ -340,11 +334,12 @@ export function LibraryScreen({ onOpenProject, appearance }: LibraryScreenProps)
         />
       ) : null}
 
-      {newBookOpen ? (
+      {newBook ? (
         <NewBookDialog
-          onClose={() => setNewBookOpen(false)}
+          kind={newBook}
+          onClose={() => setNewBook(null)}
           onCreated={(result) => {
-            setNewBookOpen(false);
+            setNewBook(null);
             onOpenProject(result.project.id, result.warnings);
           }}
         />
@@ -441,7 +436,9 @@ function ConfirmRemoveDialog({
         </h2>
         <p>
           {t(
-            "The saved translations for this book will be deleted from this computer. The original EPUB file is not modified.",
+            project.kind === "translation"
+              ? "The saved translations for this book will be deleted from this computer. The original EPUB file is not modified."
+              : "Everything you added to this book will be deleted from this computer. This cannot be undone.",
           )}
         </p>
         <div className="button-row dialog__actions">

@@ -6,6 +6,9 @@
 //! OCF container, a package document, a navigation document, one stylesheet
 //! and one empty XHTML resource per chapter. Chapter text lives in the
 //! project database and is spliced into these resources at export.
+//!
+//! A translation whose original the user enters uses the same package, with
+//! that original text and its images inside, so it reads like an imported book.
 
 use std::io::Write;
 
@@ -25,6 +28,16 @@ pub struct SkeletonChapter {
     /// ZIP-root path, e.g. `OEBPS/text/<id>.xhtml`.
     pub resource_href: String,
     pub title: String,
+    /// Checked XHTML for the chapter body; empty for books written in Sagar.
+    pub body: String,
+}
+
+/// An image used by a chapter body.
+pub struct SkeletonImage {
+    /// ZIP-root path.
+    pub href: String,
+    pub media_type: String,
+    pub bytes: Vec<u8>,
 }
 
 pub struct SkeletonBook {
@@ -34,6 +47,8 @@ pub struct SkeletonBook {
     pub author: Option<String>,
     pub language: String,
     pub chapters: Vec<SkeletonChapter>,
+    /// Images with distinct paths.
+    pub images: Vec<SkeletonImage>,
 }
 
 /// Manifest id and ZIP-root path for a chapter row id. Chapter ids are UUIDs,
@@ -64,12 +79,18 @@ pub fn build(book: &SkeletonBook) -> Result<Vec<u8>, AppError> {
     for chapter in &book.chapters {
         entries.push((
             chapter.resource_href.clone(),
-            chapter_document(&chapter.title, &book.language),
+            chapter_document(&chapter.title, &book.language, &chapter.body),
         ));
     }
     for (name, contents) in entries {
         writer.start_file(name.as_str(), deflated).map_err(fail)?;
         writer.write_all(contents.as_bytes())?;
+    }
+    for image in &book.images {
+        writer
+            .start_file(image.href.as_str(), stored)
+            .map_err(fail)?;
+        writer.write_all(&image.bytes)?;
     }
     let cursor = writer.finish().map_err(fail)?;
     Ok(cursor.into_inner())
@@ -116,6 +137,13 @@ fn package_document(book: &SkeletonBook) -> String {
         spine.push_str(&format!(
             "    <itemref idref=\"{}\"/>\n",
             escape(&chapter.manifest_id)
+        ));
+    }
+    for (index, image) in book.images.iter().enumerate() {
+        manifest.push_str(&format!(
+            "    <item id=\"image-{index}\" href=\"{}\" media-type=\"{}\"/>\n",
+            escape(package_relative(&image.href)),
+            escape(&image.media_type),
         ));
     }
     format!(
@@ -169,7 +197,8 @@ fn nav_document(book: &SkeletonBook) -> String {
     )
 }
 
-fn chapter_document(title: &str, language: &str) -> String {
+/// `body` must already be checked XHTML (see `epub::source`).
+pub(super) fn chapter_document(title: &str, language: &str, body: &str) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
@@ -179,7 +208,7 @@ fn chapter_document(title: &str, language: &str) -> String {
   <link rel="stylesheet" type="text/css" href="../styles/book.css"/>
 </head>
 <body>
-</body>
+{body}</body>
 </html>
 "#,
         lang = escape(language),
@@ -228,7 +257,9 @@ mod tests {
                 manifest_id,
                 resource_href,
                 title: "အခန်း ၁".into(),
+                body: String::new(),
             }],
+            images: Vec::new(),
         }
     }
 

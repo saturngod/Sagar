@@ -291,6 +291,7 @@ pub fn export_original(
         ));
     }
     let format = ExportFormat::parse(&request.format)?;
+    crate::services::authoring::sync_snapshot(data_dir, &request.project_id)?;
     let (destination, snapshot) =
         safe_destination(&conn, data_dir, &request.project_id, &request.destination)?;
     let chapters_exported = storage::projects::list_chapters(&conn, &request.project_id)?.len();

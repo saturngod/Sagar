@@ -37,6 +37,13 @@ export type ChapterContent = {
     revision: number;
     authored: boolean;
   };
+  /** Editable original text; null when the original is an imported EPUB. */
+  source?: {
+    html: string | null;
+    status: BlockStatus;
+    revision: number;
+    authored: boolean;
+  } | null;
 };
 
 export type SaveResult = {

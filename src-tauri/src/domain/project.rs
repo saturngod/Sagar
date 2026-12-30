@@ -15,7 +15,8 @@ pub struct ProjectSummary {
     pub unsupported_blocks: i64,
     pub created_at: String,
     pub updated_at: String,
-    /// `translation` (imported EPUB) or `original` (written in Sagar).
+    /// `translation` (imported EPUB), `original` (written in Sagar) or
+    /// `custom_translation` (a translation whose original the user enters).
     pub kind: String,
 }
 

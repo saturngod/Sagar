@@ -13,6 +13,7 @@ import { useTranslation } from "../../lib/i18n";
 import {
   linkedChapter,
   loadLink,
+  pinnedLink,
   type SagarNetLink,
   type SagarNetVisibility,
   sagarnetRequest,
@@ -172,12 +173,12 @@ export function UploadAllPanel({
           const exact = match.exact[0];
           if (!exact)
             return show({ kind: "not_found", suggestions: match.suggestions.length });
-          link = {
+          link = await pinnedLink(project, await listChapters(project.id), {
             book: exact.book_id,
             edition: exact.edition_id,
             exact: true,
             chapters: {},
-          };
+          });
           saveLink(availability.host, project.id, link);
         }
         linked = true;
@@ -194,7 +195,7 @@ export function UploadAllPanel({
         show({ kind: "error", message: problem.message, linked });
       }
     },
-    [buildPlan, project.id],
+    [buildPlan, project],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: Loads once per book; later reloads are explicit.
@@ -248,12 +249,16 @@ export function UploadAllPanel({
     });
     const tocProblem = created.toc ? tocResultMessage(created.toc) : null;
     setTocError(tocProblem ? t(tocProblem) : null);
-    saveLink(host, project.id, {
-      book: created.book_id,
-      edition: created.edition_id,
-      exact: true,
-      chapters: {},
-    });
+    saveLink(
+      host,
+      project.id,
+      await pinnedLink(project, await listChapters(project.id), {
+        book: created.book_id,
+        edition: created.edition_id,
+        exact: true,
+        chapters: {},
+      }),
+    );
     await load(onlyCompleted);
   }
 
@@ -473,6 +478,13 @@ export function UploadAllPanel({
             {skipped} {t("skipped")}
             {plan.unlinked ? ` · ${plan.unlinked} ${t("not linked to SagarNet")}` : ""}
             {plan.incomplete ? ` · ${plan.incomplete} ${t("not completed")}` : ""}
+          </p>
+        ) : null}
+        {plan.unlinked && project.kind === "custom_translation" ? (
+          <p className="dialog__muted">
+            {t(
+              "Chapters added after the book was put on SagarNet can’t be uploaded to it. To include them, choose another book in the upload window and add this book again.",
+            )}
           </p>
         ) : null}
         <fieldset className="upload-all__visibility">

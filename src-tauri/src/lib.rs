@@ -166,6 +166,7 @@ pub fn run() {
             commands::rename_book_chapter,
             commands::delete_book_chapter,
             commands::move_book_chapter,
+            commands::save_chapter_source,
             commands::list_book_resources,
             commands::add_book_resources,
             commands::delete_book_resource,

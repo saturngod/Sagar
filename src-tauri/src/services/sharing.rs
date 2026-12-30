@@ -1906,6 +1906,7 @@ mod tests {
                 title: "Own Book".into(),
                 author: None,
                 language: "my".into(),
+                source_language: None,
                 first_chapter_title: "Chapter 1".into(),
             },
         )
@@ -1957,6 +1958,7 @@ mod tests {
                 title: "Own Book".into(),
                 author: None,
                 language: "my".into(),
+                source_language: None,
                 first_chapter_title: "Chapter 1".into(),
             },
         )
@@ -1973,6 +1975,39 @@ mod tests {
         let refused =
             upload_content(directory.path(), &project, &chapter, "my").expect_err("upload refused");
         assert!(refused.message.contains("written in Sagar"));
+    }
+
+    #[test]
+    fn a_book_with_original_text_added_by_the_user_shares_as_a_translation() {
+        use crate::services::authoring;
+        let directory = tempfile::tempdir().expect("data directory");
+        let data = directory.path();
+        let created = authoring::create_book(
+            data,
+            authoring::NewBookInput {
+                title: "The Lake".into(),
+                author: None,
+                language: "my".into(),
+                source_language: Some("en".into()),
+                first_chapter_title: "Chapter 1".into(),
+            },
+        )
+        .expect("book");
+        let project = created.project.id;
+        let chapter = created.chapters[0].id.clone();
+        authoring::save_chapter_source(data, &chapter, Some("<p>The lake was still.</p>"), 0)
+            .expect("original");
+        let first = fingerprint(data, &project).expect("fingerprint");
+        assert_eq!(first.xhtml_spine_count, 1);
+        // The fingerprint follows the original text the user saved last.
+        authoring::save_chapter_source(data, &chapter, Some("<p>The lake froze.</p>"), 1)
+            .expect("edited original");
+        let second = fingerprint(data, &project).expect("fingerprint");
+        assert_ne!(first.source_fingerprint, second.source_fingerprint);
+
+        workspace::save_chapter_document(data, &chapter, Some("<p>ရေကန်</p>".into()), "draft", 0)
+            .expect("translation");
+        upload_content(data, &project, &chapter, "my").expect("upload accepted");
     }
 
     #[test]

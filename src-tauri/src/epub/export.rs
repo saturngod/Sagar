@@ -797,6 +797,17 @@ pub(super) fn relative_resource(base: &str, target: &str) -> String {
     result.join("/")
 }
 
+pub(super) fn image_extension(media_type: &str) -> &'static str {
+    match media_type {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/webp" => "webp",
+        "image/avif" => "avif",
+        "image/bmp" => "bmp",
+        _ => "gif",
+    }
+}
+
 fn package_images(
     fragment: &str,
     chapter: &str,
@@ -846,14 +857,7 @@ fn package_images(
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        let extension = match mime {
-            "image/png" => "png",
-            "image/jpeg" => "jpg",
-            "image/webp" => "webp",
-            "image/avif" => "avif",
-            "image/bmp" => "bmp",
-            _ => "gif",
-        };
+        let extension = image_extension(mime);
         let opf_dir = opf
             .rsplit_once('/')
             .map(|(dir, _)| format!("{dir}/"))

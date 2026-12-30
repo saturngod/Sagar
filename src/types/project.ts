@@ -11,8 +11,11 @@ export type ProjectSummary = {
   unsupportedBlocks: number;
   createdAt: string;
   updatedAt: string;
-  /** `translation`: imported EPUB. `original`: a book written in Sagar. */
-  kind: "translation" | "original";
+  /**
+   * `translation`: imported EPUB. `original`: a book written in Sagar.
+   * `custom_translation`: a translation whose original text the user enters.
+   */
+  kind: "translation" | "original" | "custom_translation";
 };
 
 /** Chapter list after an original-book chapter change. */
@@ -25,7 +28,10 @@ export type ChapterChange = {
 export type NewBookInput = {
   title: string;
   author: string | null;
+  /** Book language, or the translation language when `sourceLanguage` is set. */
   language: string;
+  /** Set to create a book to translate, with original text the user enters. */
+  sourceLanguage?: string | null;
   firstChapterTitle: string;
 };
 

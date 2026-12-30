@@ -10,26 +10,36 @@ import { LanguageField } from "../workspace/LanguageDialog";
 
 const TAG_PATTERN = /^[A-Za-z0-9-]+$/;
 
-/** Default writing language for a new book, following the app language. */
-function defaultLanguage(appLanguage: string): string {
-  return appLanguage === "en" ? "en" : appLanguage;
+/** `own`: a book written in Sagar. `translate`: the user adds the original. */
+export type NewBookKind = "own" | "translate";
+
+/** An English app is most often used to translate into Myanmar. */
+function defaultTranslationLanguage(appLanguage: string): string {
+  return appLanguage === "en" ? "my" : appLanguage;
 }
 
 /**
- * Creates a book to write in Sagar. The book starts with one empty chapter
- * and exports as EPUB or KFX like a translation.
+ * Creates an empty book: one to write in Sagar, or one to translate whose
+ * original text the user adds chapter by chapter. Both start with one empty
+ * chapter and export as EPUB or KFX.
  */
 export function NewBookDialog({
+  kind,
   onClose,
   onCreated,
 }: {
+  kind: NewBookKind;
   onClose: () => void;
   onCreated: (result: ImportResult) => void;
 }) {
   const { t, language: appLanguage } = useTranslation();
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
-  const [language, setLanguage] = useState(() => defaultLanguage(appLanguage));
+  const translate = kind === "translate";
+  const [sourceLanguage, setSourceLanguage] = useState("en");
+  const [language, setLanguage] = useState(() =>
+    translate ? defaultTranslationLanguage(appLanguage) : appLanguage,
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -37,12 +47,20 @@ export function NewBookDialog({
   async function handleCreate() {
     const next: Record<string, string> = {};
     if (title.trim() === "") next.title = t("Enter a title for the book.");
-    if (!TAG_PATTERN.test(language.trim()))
-      next.language = t("Enter a language tag such as “my” or “en-US”.");
+    const tagError = t("Enter a language tag such as “my” or “en-US”.");
+    if (translate && !TAG_PATTERN.test(sourceLanguage.trim()))
+      next.sourceLanguage = tagError;
+    if (!TAG_PATTERN.test(language.trim())) next.language = tagError;
     setErrors(next);
     if (Object.keys(next).length > 0) {
       document
-        .getElementById(next.title ? "new-book-title" : "new-book-language")
+        .getElementById(
+          next.title
+            ? "new-book-title"
+            : next.sourceLanguage
+              ? "new-book-source-language"
+              : "new-book-language",
+        )
         ?.focus();
       return;
     }
@@ -53,6 +71,7 @@ export function NewBookDialog({
         title: title.trim(),
         author: author.trim() || null,
         language: language.trim(),
+        sourceLanguage: translate ? sourceLanguage.trim() : null,
         firstChapterTitle: `${t("Chapter")} 1`,
       });
       onCreated(result);
@@ -68,7 +87,7 @@ export function NewBookDialog({
 
   return (
     <FormDialog
-      title={t("New book")}
+      title={t(translate ? "New book to translate" : "New book")}
       titleId="new-book-title-heading"
       busy={saving}
       onClose={onClose}
@@ -111,9 +130,22 @@ export function NewBookDialog({
             onChange={(event) => setAuthor(event.target.value)}
           />
         </div>
+        {translate ? (
+          <LanguageField
+            id="new-book-source-language"
+            label={t("Original language")}
+            value={sourceLanguage}
+            disabled={saving}
+            error={errors.sourceLanguage}
+            onChange={(next) => {
+              setSourceLanguage(next);
+              setErrors(({ sourceLanguage: _removed, ...rest }) => rest);
+            }}
+          />
+        ) : null}
         <LanguageField
           id="new-book-language"
-          label={t("Book language")}
+          label={t(translate ? "Translation language" : "Book language")}
           value={language}
           disabled={saving}
           error={errors.language}
@@ -124,7 +156,9 @@ export function NewBookDialog({
         />
         <p className="dialog__muted">
           {t(
-            "Your book starts with one chapter. Add chapters from the chapter list, then export it as EPUB or KFX.",
+            translate
+              ? "Your book starts with one empty chapter. Paste or import the original text on the left and translate it on the right. Choose a category and AI instructions in Book Settings."
+              : "Your book starts with one chapter. Add chapters from the chapter list, then export it as EPUB or KFX.",
           )}
         </p>
         <div className="settings-footer">

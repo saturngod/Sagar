@@ -5,6 +5,7 @@ import { StatusNotice } from "../../components/StatusNotice";
 import {
   loadLink,
   persistValue,
+  pinnedLink,
   recordUpload,
   type SagarNetLink,
   sagarnetRequest,
@@ -284,6 +285,13 @@ export function SharingDialog({
     setExisting(null);
   }
 
+  /** Pinned links are saved at once: edits to the book would end the match. */
+  async function pinLink(exact: Link, host = availability?.host): Promise<Link> {
+    const pinned = await pinnedLink(project, chapters, exact);
+    if (!pinned.exact) saveLink(host, project.id, pinned);
+    return pinned;
+  }
+
   async function openEdition(
     book: BookDetail,
     edition: number,
@@ -368,7 +376,15 @@ export function SharingDialog({
       await openEdition(
         book,
         exact.edition_id,
-        { book: book.id, edition: exact.edition_id, exact: true, chapters: {} },
+        await pinLink(
+          {
+            book: book.id,
+            edition: exact.edition_id,
+            exact: true,
+            chapters: {},
+          },
+          current?.host,
+        ),
         signedIn,
       );
       return;
@@ -479,12 +495,16 @@ export function SharingDialog({
       public: publicBook,
     });
     const book = await read<BookDetail>("book", { book: created.book_id });
-    await openEdition(book, created.edition_id, {
-      book: book.id,
-      edition: created.edition_id,
-      exact: true,
-      chapters: {},
-    });
+    await openEdition(
+      book,
+      created.edition_id,
+      await pinLink({
+        book: book.id,
+        edition: created.edition_id,
+        exact: true,
+        chapters: {},
+      }),
+    );
     const tocProblem = created.toc ? tocResultMessage(created.toc) : null;
     setNotice(
       tocProblem ? `Book added to SagarNet. ${tocProblem}` : "Book added to SagarNet.",
@@ -984,6 +1004,12 @@ export function SharingDialog({
               Choose the SagarNet chapter that matches {local.title}. Sagar remembers this
               link for this book.
             </p>
+            {project.kind === "custom_translation" && (
+              <p className="dialog__muted">
+                Chapters you added after the book was put on SagarNet aren’t in this list.
+                To include them, choose another book and add this book to SagarNet again.
+              </p>
+            )}
             <div className="sharing-search">
               <label className="form-field">
                 <span>Chapter on SagarNet</span>

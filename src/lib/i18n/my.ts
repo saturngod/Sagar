@@ -716,4 +716,37 @@ export const my: Record<string, string> = {
     "ဤစာအုပ်၏ အမည်စာရင်းတွင် ထည့်လိုက်သော အမည်အသစ်- {count} ခု",
   "This name is already in the list. Edit the existing entry instead.":
     "ဤအမည်သည် စာရင်းတွင် ရှိပြီးသားဖြစ်သည်။ ရှိပြီးသား အမည်ကို ပြင်ပါ။",
+  "New book": "စာအုပ်အသစ်",
+  "Own book": "ကိုယ်ပိုင်စာအုပ်",
+  "Write your own book.": "သင့်ကိုယ်ပိုင်စာအုပ်ကို ရေးပါ။",
+  "To Translate Book": "ဘာသာပြန်မည့်စာအုပ်",
+  "Add the original text yourself, then translate it.": "မူရင်းစာသားကို ကိုယ်တိုင်ထည့်ပြီး ဘာသာပြန်ပါ။",
+  "New book to translate": "ဘာသာပြန်မည့် စာအုပ်အသစ်",
+  "Your book starts with one empty chapter. Paste or import the original text on the left and translate it on the right. Choose a category and AI instructions in Book Settings.":
+    "စာအုပ်တွင် အခန်းအလွတ်တစ်ခန်း ပါဝင်ပါသည်။ မူရင်းစာသားကို ဘယ်ဘက်တွင် ကူးထည့်ပါ သို့မဟုတ် ဖိုင်မှ ထည့်သွင်းပြီး ညာဘက်တွင် ဘာသာပြန်ပါ။ အမျိုးအစားနှင့် AI ညွှန်ကြားချက်များကို စာအုပ် ဆက်တင်တွင် ရွေးပါ။",
+  "Import an EPUB to start translating, or start a new book to write your own or translate text you add yourself.":
+    "ဘာသာပြန်ရန် EPUB တစ်အုပ် ထည့်သွင်းပါ။ သို့မဟုတ် စာအုပ်အသစ်ဖန်တီးပြီး ကိုယ်တိုင်ရေးပါ၊ ကိုယ်တိုင်ထည့်သော စာသားကို ဘာသာပြန်ပါ။",
+  "Everything you added to this book will be deleted from this computer. This cannot be undone.":
+    "ဤစာအုပ်တွင် သင်ထည့်ထားသမျှကို ဤကွန်ပျူတာမှ ဖျက်ပါမည်။ ပြန်ယူ၍ မရပါ။",
+  "Import a text or HTML file": "စာသား သို့မဟုတ် HTML ဖိုင် ထည့်သွင်းရန်",
+  "Original formatting": "မူရင်းစာ ပုံစံချရန်",
+  "Original HTML code": "မူရင်း HTML ကုဒ်",
+  "Original chapter text": "မူရင်း အခန်းစာသား",
+  "Paste or type the original text here": "မူရင်းစာသားကို ဤနေရာတွင် ကူးထည့်ပါ သို့မဟုတ် ရိုက်ပါ",
+  "Reading the file…": "ဖိုင်ကို ဖတ်နေသည်…",
+  "This file is too large for one chapter. Split it first.":
+    "ဤဖိုင်သည် အခန်းတစ်ခန်းအတွက် ကြီးလွန်းပါသည်။ အရင်ခွဲပါ။",
+  "No text was found in this file.": "ဤဖိုင်တွင် စာသား မတွေ့ပါ။",
+  "The file could not be read. Try another file.": "ဖိုင်ကို ဖတ်၍ မရပါ။ အခြားဖိုင်ဖြင့် စမ်းကြည့်ပါ။",
+  "The file was added after the text already in this chapter.":
+    "ဖိုင်ကို ဤအခန်းရှိ စာသား၏ နောက်တွင် ထည့်ထားပါသည်။",
+  "Left out, because a book can’t use it:": "စာအုပ်တွင် အသုံးပြု၍ မရသဖြင့် ချန်ထားခဲ့သည်-",
+  "scripts, styles and forms": "script၊ style နှင့် ဖောင်များ",
+  "audio, video and embedded pages": "အသံ၊ ဗီဒီယိုနှင့် ထည့်သွင်းထားသော စာမျက်နှာများ",
+  "images that are not inside the file": "ဖိုင်ထဲတွင် မပါသော ပုံများ",
+  "links to other files": "အခြားဖိုင်များသို့ လင့်ခ်များ",
+  "Add the original text first, then translate it with AI.":
+    "မူရင်းစာသားကို အရင်ထည့်ပြီးမှ AI ဖြင့် ဘာသာပြန်ပါ။",
+  "Chapters added after the book was put on SagarNet can’t be uploaded to it. To include them, choose another book in the upload window and add this book again.":
+    "စာအုပ်ကို SagarNet တွင် တင်ပြီးမှ ထည့်သောအခန်းများကို ထိုစာအုပ်သို့ တင်၍ မရပါ။ ထည့်လိုပါက တင်ရန်ဝင်းဒိုးတွင် အခြားစာအုပ်ရွေးပြီး ဤစာအုပ်ကို ထပ်တင်ပါ။",
 };

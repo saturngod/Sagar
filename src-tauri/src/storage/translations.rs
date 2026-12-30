@@ -95,6 +95,7 @@ pub fn get_chapter_content(
         preview_html: String::new(),
         images: Vec::new(),
         document: crate::storage::documents::load(conn, chapter_id)?,
+        source: None,
     })
 }
 

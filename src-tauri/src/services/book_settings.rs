@@ -149,6 +149,8 @@ pub fn save(data_dir: &Path, project_id: &str, settings: BookSettings) -> Result
             "This book no longer exists.",
         ));
     }
+    // The generated original carries the source language.
+    crate::storage::authoring::mark_snapshot_stale(&tx, project_id)?;
     tx.commit()?;
     Ok(())
 }

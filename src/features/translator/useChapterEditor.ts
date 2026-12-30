@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatChapterHtml } from "../../lib/html/format";
+import { cleanOriginalHtml, type LeftOut } from "../../lib/html/original";
 import { appendAiSelectionResults } from "../../lib/tauri/aiSelection";
-import { saveChapterDocument } from "../../lib/tauri/commands";
+import { saveChapterDocument, saveChapterSource } from "../../lib/tauri/commands";
 import { isBusyError } from "../../lib/tauri/errors";
 import type { BlockStatus, ChapterContent } from "../../types/chapter";
 import type { SaveIndicator } from "./useTranslationEditor";
@@ -25,7 +26,15 @@ const BUSY_RETRY_DELAYS_MS = [250, 500, 1000];
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
-export function useChapterEditor(content: ChapterContent | null) {
+
+/** The two texts of a chapter that can be edited: its translation and, in a
+ * book the user adds text to, its original. */
+export type EditorRole = "translation" | "source";
+
+export function useChapterEditor(
+  content: ChapterContent | null,
+  role: EditorRole = "translation",
+) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const latest = useRef<Draft | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -34,20 +43,35 @@ export function useChapterEditor(content: ChapterContent | null) {
   const externalWrite = useRef(false);
   const pendingAppend = useRef<Promise<void> | null>(null);
   const [appending, setAppending] = useState(false);
+  /** Parts of the original text that the last save had to leave out. */
+  const [leftOut, setLeftOut] = useState<LeftOut[]>([]);
   const publish = useCallback((next: Draft | null) => {
     latest.current = next;
     setDraft(next);
   }, []);
   useEffect(() => {
+    const stored = role === "source" ? content?.source : content?.document;
+    const kept = latest.current;
+    // A background translation refreshes the chapter while the user may be
+    // typing its original, which that translation never changes.
+    if (
+      role === "source" &&
+      kept &&
+      kept.chapterId === content?.chapterId &&
+      !kept.conflict &&
+      (stored?.revision ?? 0) <= kept.revision
+    )
+      return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
+    setLeftOut([]);
     publish(
-      content
+      content && stored
         ? {
             chapterId: content.chapterId,
-            html: formatChapterHtml(content.document.html ?? ""),
-            status: content.document.status,
-            revision: content.document.revision,
+            html: formatChapterHtml(stored.html ?? ""),
+            status: stored.status,
+            revision: stored.revision,
             version: 0,
             dirty: false,
             error: null,
@@ -55,10 +79,13 @@ export function useChapterEditor(content: ChapterContent | null) {
           }
         : null,
     );
-    return () => {
+  }, [content, publish, role]);
+  useEffect(
+    () => () => {
       if (timer.current) clearTimeout(timer.current);
-    };
-  }, [content, publish]);
+    },
+    [],
+  );
 
   const save = useCallback(async (): Promise<boolean> => {
     if (inflight.current) {
@@ -72,16 +99,31 @@ export function useChapterEditor(content: ChapterContent | null) {
     setSaving(true);
     // One chained attempt sequence per save() call: busy retries re-issue
     // inside the same chain so `inflight` never awaits itself.
-    const issue = (issued: Draft, attempt: number): Promise<boolean> =>
-      saveChapterDocument(
+    const store = async (issued: Draft) => {
+      if (role === "translation") {
+        const result = await saveChapterDocument(
+          issued.chapterId,
+          issued.html || null,
+          issued.status,
+          issued.revision,
+        );
+        return { result, omitted: [] as LeftOut[] };
+      }
+      // The editor keeps what was typed; only the book-safe form is saved.
+      const cleaned = cleanOriginalHtml(issued.html);
+      const result = await saveChapterSource(
         issued.chapterId,
-        issued.html || null,
-        issued.status,
+        cleaned.html || null,
         issued.revision,
-      )
-        .then((result) => {
+      );
+      return { result, omitted: cleaned.leftOut };
+    };
+    const issue = (issued: Draft, attempt: number): Promise<boolean> =>
+      store(issued)
+        .then(({ result, omitted }) => {
           const current = latest.current;
           if (current?.chapterId === snapshot.chapterId) {
+            setLeftOut((shown) => (shown.length || omitted.length ? omitted : shown));
             const changed = current.version !== issued.version;
             publish({
               ...current,
@@ -132,7 +174,7 @@ export function useChapterEditor(content: ChapterContent | null) {
     });
     inflight.current = request;
     return request;
-  }, [publish]);
+  }, [publish, role]);
   const setHtml = useCallback(
     (html: string) => {
       const current = latest.current;
@@ -271,5 +313,6 @@ export function useChapterEditor(content: ChapterContent | null) {
     chapterStatus,
     appendProposals,
     appending,
+    leftOut,
   };
 }

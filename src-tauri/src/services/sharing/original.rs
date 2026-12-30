@@ -440,6 +440,7 @@ mod tests {
                 title: "  ပင်လယ်ပြာ  ".into(),
                 author: Some("Writer".into()),
                 language: "my".into(),
+                source_language: None,
                 first_chapter_title: "Chapter 1".into(),
             },
         )

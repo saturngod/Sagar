@@ -52,6 +52,12 @@ pub fn get_chapter(
         epub::preview::sanitize_fragment(fragment, "p", &base_resource, &resource_prefix)
     })?;
 
+    if storage::authoring::project_kind(&conn, project_id)?.as_deref()
+        == Some(super::authoring::KIND_CUSTOM_TRANSLATION)
+    {
+        content.source = Some(storage::authoring::load_source(&conn, chapter_id)?);
+    }
+
     // Remember where the user is working so a restart resumes here.
     translations::set_last_chapter(&conn, project_id, chapter_id)?;
     let _ = snapshot_path;
@@ -209,6 +215,7 @@ pub fn update_project_metadata(
                 rusqlite::params![language, project_id],
             )?;
         }
+        storage::authoring::mark_snapshot_stale(&conn, project_id)?;
     }
     conn.execute(
         "UPDATE projects SET updated_at = ?1 WHERE id = ?2",
@@ -217,8 +224,20 @@ pub fn update_project_metadata(
     Ok(())
 }
 
-/// Snapshot path for a project, validated before filesystem use.
+/// Snapshot path for a project, validated before filesystem use. Rebuilds a
+/// custom translation's snapshot first when its original text changed, so
+/// every reader (AI, export, preview, SagarNet) sees the saved original.
 pub fn snapshot_path(data_dir: &Path, project_id: &str) -> Result<std::path::PathBuf, AppError> {
+    let conn = open_db(data_dir)?;
+    super::authoring::refresh_stale_snapshot(data_dir, &conn, project_id)?;
+    stored_snapshot_path(data_dir, project_id)
+}
+
+/// [`snapshot_path`] without bringing the file up to date.
+pub(crate) fn stored_snapshot_path(
+    data_dir: &Path,
+    project_id: &str,
+) -> Result<std::path::PathBuf, AppError> {
     let conn = open_db(data_dir)?;
     let relative: String = conn.query_row(
         "SELECT source_snapshot_path FROM projects WHERE id = ?1",

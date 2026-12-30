@@ -1,5 +1,25 @@
 # Plan.md — EPUB Translation Studio
 
+### Translate a book without an EPUB — 2026-12-30
+
+Library → New book is a menu: **Own book** (unchanged) and **To Translate
+Book**, which creates a `custom_translation` project. The user adds, renames,
+moves and deletes chapters and enters each original on the left in the same
+Rich text / HTML / Markdown editor, by typing, pasting or importing a .txt or
+.html file. `lib/html/original.ts` turns that into book-safe XHTML and the
+pane lists anything left out; `epub/source.rs` enforces the same rules in Rust.
+
+Originals are saved in `chapter_sources` (migration 22) with revision checks.
+The generated EPUB snapshot is rebuilt from them only when next read, so AI,
+export, preview and SagarNet use the same path as an imported book. Editing
+an original drops “Selected paragraphs” results only for changed paragraphs.
+SagarNet links are kept per chapter ID, because reading positions can change.
+
+Limits: SagarNet fixes a book's chapter list when it is added, so chapters
+added later need the book to be added again. New strings are translated into
+Myanmar only. A native build and real AI and SagarNet runs are unverified.
+No milestone checkboxes advanced.
+
 ### Publish original books to SagarNet — 2026-12-01
 
 Books written in Sagar (`kind = original`) get a Publish to SagarNet button in

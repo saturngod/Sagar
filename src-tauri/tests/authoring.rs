@@ -16,6 +16,7 @@ fn new_book(data_dir: &std::path::Path) -> sagar_lib::domain::ImportResult {
             title: "  မြို့ငယ်   ပုံပြင်များ ".into(),
             author: Some("Ma Hla".into()),
             language: "my".into(),
+            source_language: None,
             first_chapter_title: "အခန်း ၁".into(),
         },
     )
@@ -90,6 +91,7 @@ fn rejects_blank_titles_and_bad_language() {
             title: "   ".into(),
             author: None,
             language: "en".into(),
+            source_language: None,
             first_chapter_title: "Chapter 1".into(),
         },
     )
@@ -101,6 +103,7 @@ fn rejects_blank_titles_and_bad_language() {
             title: "Book".into(),
             author: None,
             language: "en US".into(),
+            source_language: None,
             first_chapter_title: "Chapter 1".into(),
         },
     )

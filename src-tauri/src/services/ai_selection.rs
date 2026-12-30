@@ -26,7 +26,7 @@ const MAX_PART_OUTPUT_BYTES: usize = 64 * 1024;
 /// Safety cap for one request. It leaves room for two skills of the largest
 /// allowed size plus full Book Settings and current-run instructions, so
 /// valid settings always fit; the model's own window is checked separately.
-const MAX_REQUEST_BYTES: usize = 256 * 1024;
+const MAX_REQUEST_BYTES: usize = 320 * 1024;
 /// Room kept for the text range and its context when a run is prepared.
 const TEXT_RESERVE_BYTES: usize = 4096 + 1024;
 fn active_lock()
@@ -155,7 +155,13 @@ fn initialize_units(data_dir: &Path, chapter: &str) -> Result<repo::RunConfig, A
         project_id: source.project_id,
         resource_href: source.resource_href,
     };
+    let editable = crate::storage::authoring::project_kind(&conn, &config.project_id)?.as_deref()
+        == Some(super::authoring::KIND_CUSTOM_TRANSLATION);
     let saved = repo::units(&conn, chapter)?;
+    if !saved.is_empty() && editable {
+        refresh_edited_units(data_dir, &mut conn, chapter, &config, &saved)?;
+        return Ok(config);
+    }
     if !saved.is_empty() {
         refresh_cached_availability(data_dir, &mut conn, chapter, &config)?;
         return Ok(config);
@@ -176,6 +182,72 @@ fn initialize_units(data_dir: &Path, chapter: &str) -> Result<repo::RunConfig, A
     }
     tx.commit()?;
     Ok(config)
+}
+
+/// Follows edits to an original the user enters. Units keep their identity,
+/// and so their saved results, while their own source text is unchanged, even
+/// when they move. Results for changed or removed text are dropped.
+fn refresh_edited_units(
+    data_dir: &Path,
+    conn: &mut rusqlite::Connection,
+    chapter: &str,
+    config: &repo::RunConfig,
+    saved: &[SourceUnit],
+) -> Result<(), AppError> {
+    {
+        // Never pull units out from under a run that is translating them.
+        let active = active_lock()?;
+        if repo::runs(conn, chapter)?
+            .iter()
+            .any(|run| active.contains_key(&run.id))
+        {
+            return Ok(());
+        }
+    }
+    let snapshot = workspace::snapshot_path(data_dir, &config.project_id)?;
+    let mut archive =
+        epub::archive::SafeArchive::open(&snapshot, &crate::security::ArchiveLimits::default())?;
+    let bytes = archive.read_entry(&config.resource_href)?;
+    let text = std::str::from_utf8(&bytes)
+        .map_err(|_| AppError::new("invalid_epub", "The chapter is not UTF-8 XHTML."))?;
+    let mut fresh = selection::collect(text)?;
+    let unchanged = fresh.len() == saved.len()
+        && fresh
+            .iter()
+            .zip(saved)
+            .all(|(unit, kept)| unit.locator == kept.locator && unit.html == kept.html);
+    if unchanged {
+        return Ok(());
+    }
+    let mut kept_ids: HashSet<&str> = HashSet::new();
+    for unit in &mut fresh {
+        match saved.iter().find(|kept| {
+            !kept_ids.contains(kept.id.as_str()) && kept.kind == unit.kind && kept.html == unit.html
+        }) {
+            Some(kept) => {
+                kept_ids.insert(&kept.id);
+                unit.id = kept.id.clone();
+            }
+            None => unit.id = uuid::Uuid::new_v4().to_string(),
+        }
+        qualify_unit(&mut archive, &config.resource_href, unit)?;
+    }
+    let removed: Vec<&str> = saved
+        .iter()
+        .map(|unit| unit.id.as_str())
+        .filter(|id| !kept_ids.contains(id))
+        .collect();
+    let tx = crate::storage::begin_write(conn)?;
+    repo::drop_units(&tx, chapter, &removed)?;
+    for unit in &fresh {
+        if kept_ids.contains(unit.id.as_str()) {
+            repo::replace_unit(&tx, chapter, &config.fingerprint, unit)?;
+        } else {
+            repo::put_unit(&tx, chapter, &config.fingerprint, unit)?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 /// Applies the assembly, document and image checks shared by fresh
@@ -1185,20 +1257,36 @@ mod instruction_tests {
         let none = Path::new("/nonexistent-sagar-data");
         let gemini = detected(1_048_576, "runtime");
         let unknown = ProviderLimits::resolve(None, None, Default::default(), None);
-        let language = skills::guidance(none, None, Some("sagar-target-my"), "my");
-        assert!(!language.is_empty());
-        let mut checked = 0;
-        for skill in skills::list(none) {
-            let guidance = skills::guidance(none, Some(&skill.id), Some("sagar-target-my"), "my");
-            // The longest instructions Book Settings and the dialog accept.
-            let long = "က".repeat(20_000);
-            let request = build_prompt(&config(guidance, long.clone(), long), "sample", "", "");
+        let (languages, genres): (Vec<_>, Vec<_>) = skills::list(none)
+            .into_iter()
+            .partition(|s| s.kind == skills::SkillKind::Language);
+        assert!(languages.len() > 1 && genres.len() > 1);
+        // The longest instructions Book Settings and the dialog accept.
+        let long = "က".repeat(20_000);
+        let largest = "x".repeat(2 * skills::MAX_BODY_BYTES);
+        let guidances = languages
+            .iter()
+            .flat_map(|language| {
+                genres.iter().map(|genre| {
+                    let target = language.target.as_deref().unwrap();
+                    let guidance =
+                        skills::guidance(none, Some(&genre.id), Some(&language.id), target);
+                    assert!(!guidance.is_empty());
+                    guidance
+                })
+            })
+            .chain([largest]);
+        for guidance in guidances {
+            let request = build_prompt(
+                &config(guidance, long.clone(), long.clone()),
+                "sample",
+                "",
+                "",
+            );
             for limits in [None, Some(&gemini), Some(&unknown)] {
                 check_request_size(&request, TEXT_RESERVE_BYTES, limits).unwrap();
             }
-            checked += 1;
         }
-        assert!(checked > 1);
     }
 
     #[test]

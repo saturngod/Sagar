@@ -413,6 +413,23 @@ export async function saveChapterDocument(
   }
 }
 
+/** Saves the original text of a chapter in a book the user is translating. */
+export async function saveChapterSource(
+  chapterId: string,
+  html: string | null,
+  expectedRevision: number,
+): Promise<SaveResult> {
+  try {
+    return await invoke<SaveResult>("save_chapter_source", {
+      chapterId,
+      html,
+      expectedRevision,
+    });
+  } catch (error) {
+    throw toCommandError(error);
+  }
+}
+
 export async function validateChapterHtml(html: string): Promise<string> {
   try {
     return await invoke<string>("validate_chapter_html", { html });

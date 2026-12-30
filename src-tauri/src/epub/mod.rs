@@ -13,6 +13,7 @@ pub mod patch;
 pub mod preview;
 pub mod rich_text;
 pub mod skeleton;
+pub mod source;
 pub(crate) mod xml;
 
 use std::path::Path;

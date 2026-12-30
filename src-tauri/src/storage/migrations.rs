@@ -261,6 +261,19 @@ const MIGRATIONS: &[(i64, &str)] = &[
         );
         ALTER TABLE projects ADD COLUMN collect_names INTEGER NOT NULL DEFAULT 1;",
     ),
+    // `custom_translation` projects: the user adds the chapters and their
+    // original text. Text is saved here first; `snapshot_stale` marks that the
+    // app-generated EPUB snapshot must be rebuilt before it is read again.
+    (
+        22,
+        "CREATE TABLE chapter_sources (
+            chapter_id  TEXT PRIMARY KEY REFERENCES chapters(id) ON DELETE CASCADE,
+            html        TEXT NOT NULL,
+            revision    INTEGER NOT NULL DEFAULT 0,
+            updated_at  TEXT NOT NULL
+        );
+        ALTER TABLE projects ADD COLUMN snapshot_stale INTEGER NOT NULL DEFAULT 0;",
+    ),
 ];
 
 /// Highest defined schema version. Currently asserted on by tests; production
