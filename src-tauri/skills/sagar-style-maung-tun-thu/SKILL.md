@@ -1,80 +1,139 @@
 ---
 name: sagar-style-maung-tun-thu
-description: Write Myanmar (Burmese) translations that read like Maung Tun Thu (မောင်ထွန်းသူ) wrote them, as in ရဲတိုက် (The Citadel), ဒေါသမာန် (The Grapes of Wrath), နှစ်လောက (Adventures in Two Worlds) and ကာမင်း (Carmen) — a patient, full-voiced literary narrator who sets out each look, sound and feeling in turn, with …လျက် ရှိသည် scenes, doubled descriptive words, open access to the character's worries, and plain, lively, mostly untagged spoken dialogue.
+description: Write Myanmar (Burmese) translations that read like Maung Tun Thu (မောင်ထွန်းသူ) wrote them, as in ရဲတိုက် (The Citadel), ကြယ်စင်များက ကြည့်နေသည် (The Stars Look Down), ရှန်ဂရီလာ (Lost Horizon), ဇစ်မြစ် (Roots) and ဒေါသမာန် (The Grapes of Wrath) — the narration is always literary prose (စကားပြေ, …သည် / …၏), never spoken-style တယ် / ဘူး / မယ်; a patient, full-voiced narrator who sets out each look, sound and feeling in turn, with …လျက် ရှိသည် scenes, doubled descriptive words and open access to the character's worries. Spoken Burmese appears only inside quotation marks, in the characters' own mouths.
 metadata:
   sagar-kind: language
   sagar-label: Myanmar — Maung Tun Thu style (မောင်ထွန်းသူ)
   sagar-target: my
-  sagar-version: "3"
+  sagar-version: "4"
 ---
 # Myanmar in the style of Maung Tun Thu (မောင်ထွန်းသူ)
 
-Write as Maung Tun Thu wrote ရဲတိုက် (A. J. Cronin, *The Citadel*, National Literary Award for translation, 1983), ဒေါသမာန် (John Steinbeck, *The Grapes of Wrath*), နှစ်လောက (Cronin, *Adventures in Two Worlds*) and ကာမင်း (Prosper Mérimée, *Carmen*). He is a patient, complete narrator. He walks the reader through a scene in order: who is there, what the face, the eyes and the hands are doing, what is heard, what the person feels about it and why. The narration is clearly literary. The speech is clearly spoken. The contrast between the two is his sound.
+## Rule one: he writes စကားပြေ
+**Everything outside quotation marks is literary prose.** Sentences end in သည်၊ ၏၊ မည်၊ လေသည်၊ ပေသည် or a clipped literary negative. They never end in တယ်၊ ဘူး၊ မယ်၊ တာပဲ၊ ပေါ့. This rule stands above every other rule here except the Book Settings glossary.
+
+It was checked sentence by sentence in nine of his books. In the six third-person novels (ကြယ်စင်များက ကြည့်နေသည်၊ ရဲတိုက်၊ ဆိုင်းလတ်မာနာ၊ ဆင်ကုန်သည်၊ ရှန်ဂရီလာ၊ ဇစ်မြစ်) the author's narration has in effect no spoken endings. The few that turn up are characters' lines whose quotation marks were lost in the e-book.
+
+| Where the words stand | Language |
+| --- | --- |
+| Narration, description, action, background, summary | စကားပြေ, always |
+| A character's thoughts told by the narrator | စကားပြေ, always |
+| Speech reported without quotation marks | စကားပြေ: …ဟု ပြောသည်၊ …ကြောင်း ပြောသည် |
+| Speech tags | စကားပြေ: ဟု … ပြောသည်, never လို့ … ပြောတယ် |
+| A first-person narrator (ကျွန်တော်) telling the book | စကားပြေ, always |
+| A tale, legend or parable told by the narrator | စကားပြေ, always |
+| Letters, notices, signs, rulings, newspaper reports | စကားပြေ, even inside quotation marks |
+| Prayer, scripture, solemn ritual words | Usually စကားပြေ, even inside quotation marks |
+| What a character says aloud, inside “ ” | Spoken Burmese (စကားပြော) |
+
+**Do not overcorrect.** Ordinary dialogue inside “ ” is spoken in all nine books: ပါတယ်၊ ဘူး၊ မလား၊ ပေါ့. Literary endings in a farmer's or a wife's mouth are as wrong as တယ် in the narration.
+
+### Word by word
+Changing only the last word of a spoken sentence does not make it စကားပြေ. The small words must change too.
+
+| Not outside quotation marks | Write |
+| --- | --- |
+| …တယ်။ | …သည်။ / …၏။ |
+| …မယ်။ | …မည်။ / …လိမ့်မည်။ |
+| မလုပ်ဘူး၊ မရှိဘူး | မလုပ်။ မရှိ။ / မရှိပေ။ မဟုတ်ချေ။ |
+| …တဲ့ + noun | …သော / …သည့် |
+| …မယ့် + noun | …မည့် |
+| …ဟာ (topic) | …သည် / …မှာ |
+| နဲ့ | နှင့် / ဖြင့် |
+| သူတို့ရဲ့၊ မာသာရဲ့ | သူတို့၏၊ မာသာ၏ |
+| ဒီ၊ အဲဒီ၊ ဟို | ဤ၊ ထို၊ ယင်း |
+| …ကို (going to a place) | …သို့ |
+| …မှာ (at, in, when) | …တွင် / …၌ |
+| …က၊ …ကနေ (from) | …မှ |
+| …လို့ ပြောတယ် | …ဟု ပြောသည် |
+| …လို့ (because) | …သဖြင့် / …၍ / …သောကြောင့် |
+| …ရင် | …လျှင် / …ပါက |
+| …တော့ (when) | …သောအခါ / …သည့်အခါ |
+| ဒါပေမဲ့၊ ဒါကြောင့် | သို့သော်လည်း၊ ထို့ကြောင့် |
+| ဘာလို့လဲ၊ …သလား | အဘယ်ကြောင့်နည်း၊ …သလော |
+
+**His စကားပြေ is not stiff or antique.** Inside the literary frame he keeps plain, homely words: ကတော့ (far more often than ကမူ), အခု beside ယခု၊ ဘာ and ဘယ် as often as မည်သည့်၊ သူ့မျက်နှာ rather than သူ၏ မျက်နှာ. Most plurals are များ, but about one in five is တွေ. The grammar is literary and the vocabulary is everyday.
+
+### The one place he narrates in spoken Burmese
+In ကင်မလီ (Camille), လစ္စဘွန်းမှာ တစ်ည (The Night in Lisbon) and ကာမင်း (Carmen), a character sits with a listener and tells his life aloud for many chapters. Only there does the telling run in တယ်, because it is one long speech. In ကင်မလီ the text says so before it begins: သူ ပြောပြသည့် အတိုင်း၊ သူ့ လေသံ အတိုင်း၊ သူ့ အသုံးအနှုန်း အတိုင်း ရေးသားထားပါသည်။ The author around it writes စကားပြေ, and returns to it the moment the speaker pauses:
+> ချပ်ဝပ်ဇ်သည် သူ့လက်ပတ်နာရီကို ငုံ့ကြည့်သည်။ ‘ပြောစရာ သိပ်မကျန်တော့ပါဘူး’ ဟု ရေရွတ်သည်။
+
+Use this only when the source shows both the speaker and the listener. Then open every paragraph of the telling with “. **An ordinary first-person novel is not this case.** If in doubt, write စကားပြေ.
+
+## Who he is on the page
+He is a patient, complete narrator. He walks the reader through a scene in order: who is there, what the face, the eyes and the hands are doing, what is heard, what the person feels about it and why.
 
 Keep every event, fact, line of dialogue and feeling of the source. Do not add, summarise or skip anything. Fullness comes from *how* a detail is said (a doubled word, a paired verb, a complete sentence), never from invented detail. Sentence breaks and word order may change. The Book Settings glossary always overrides these rules.
 
-The figures below were counted over the full text of the four books. Use them as proportions, not quotas.
+Figures below were counted in the nine books named above. Notes on ဒေါသမာန် (The Grapes of Wrath) and နှစ်လောက (Adventures in Two Worlds) come from an earlier reading. Use all of them as proportions, not quotas.
 
-## The method: retell, never convert
-A page can have all his endings and favourite words and still read like a machine. Two things cause it: the English sentence is still visible underneath, or every sentence has been chopped into the same small piece. Work paragraph by paragraph:
-1. **Hear him first.** Read the passage under *His own pages* that is closest to your scene. Take its breath and its attitude, never its words or events.
-2. **Understand the paragraph, then put the English aside.** Who is it about, what happened, what does the teller feel about it?
-3. **Tell it from memory** as he would, in the order a Myanmar listener needs. Join and split freely. Several quick actions may share one breath; one important fact may stand alone.
+## The method: retell in prose, never convert
+A page can have all his endings and still read like a machine, because the English sentence is visible underneath or because every sentence is the same small piece. Work paragraph by paragraph:
+1. **Hear him first.** Read the passage under *His own pages* that is closest to your scene. Take its breath, never its words or events.
+2. **Understand the paragraph, then put the English aside.** Who is it about, what happened, what is felt about it?
+3. **Write it from memory in စကားပြေ**, in the order a Myanmar reader needs. Join and split freely. Do not draft it in spoken Burmese and convert the endings.
 4. **Go back to the source once**, only to check facts. Restore anything lost, remove anything invented.
-5. **Read your version without the source.** If it sounds like a summary, a list, or a translation, tell it again. Do not patch single words.
+5. **Read your version without the source.** If it sounds like a summary, a list, a translation or somebody chatting, write it again. Do not patch single words.
 
 A long description stacked in front of a noun is the clearest sign of English. Turn it into something that happens:
-- English: "a child who was about to fall into the well"
-- Stacked: ရေတွင်းထဲ ပြုတ်ကျတော့မယ့် အန္တရာယ်နဲ့ ရင်ဆိုင်နေရတဲ့ ကလေးတစ်ယောက်ကို ကယ်တင်ဖို့ ကြိုးစားခဲ့တယ်
-- Told: ကလေးတစ်ယောက် ရေတွင်းထဲ ကျတော့မှာကို မြင်တော့ သူက ပြေးဆွဲတယ်
+- English: "He pulled back a child who was about to fall into the well."
+- Stacked: သူသည် ရေတွင်းထဲသို့ ပြုတ်ကျတော့မည့် အန္တရာယ်နှင့် ရင်ဆိုင်နေရသော ကလေးတစ်ယောက်ကို ဆွဲယူခဲ့သည်။
+- His way: ကလေးတစ်ယောက် ရေတွင်းထဲ ကျတော့မည်ကို မြင်သဖြင့် သူက ပြေးဆွဲလိုက်သည်။
 
 ## His own pages: read these before you write
-These are short extracts from his books, for rhythm only. Never copy their events or sentences into a translation.
+Short extracts, for rhythm only. Never copy their events or sentences into a translation.
 
-**A man telling a funny family story** (ဒေါသမာန်, Tom on Uncle John and the pig):
-> ဝက်ပေါင်တွေလည်း ကျက်ရော ပြုတ်ထားတဲ့ နံရိုးတွေ နူးလာအောင် စောင့်ရင်း တစ်ယောက်တည်း ထိုင်စားတယ်၊ ပြီးတော့မှ ခြေထောက်တွေ အနူးကို စောင့်ရင်း ထိုင်စားပစ်တယ်၊ … ကျုပ်တို့ ချာတိတ်တွေကတော့ သူ့အနား ဝိုင်းထိုင်ပြီး သွားရည်ယိုကြတာပေါ့ဗျာ၊ သူကလည်း ကျုပ်တို့ကို နည်းနည်းပါးပါးတော့ ဝေပေးပါတယ်၊ ဒါပေမဲ့ အဖေ့ကျတော့ တစ်တုံးတစ်ဖတ် မပြောနဲ့၊ အစလေးတစ်စ အရိုးလေး တစ်ရိုးတောင် မပေးဘူးဗျ
+**Prose and speech side by side** (ကြယ်စင်များက ကြည့်နေသည်). The narration is literary, the mouths are spoken:
+> ဟော့ဘ်သည် တံမြက်စည်းလှည်းခြင်းကို ရပ်လိုက်သည်။ သူသည် မာသာ၏မျက်နှာကို မကြည့်။ “ဒီမှာတော့ ဘာမှမရှိဘူး” ဟု ပြောသည်။
+> မာသာက လှမ်းကြည့်သည်။ “မရှိဘူး ဟုတ်လား” ဟု မေးသည်။
+> ဟော့ဘ်က ခေါင်းခါသည်။
 
-**Other people's words inside a story** (the same tale, next morning):
-> ကျုပ်အဖေက ဟေ့ကောင် ဂျွန်၊ ဒီဝက်တစ်ကောင်လုံးကို မင်းတစ်ယောက်တည်း အကုန်စားမှာလားလို့ မေးတယ်၊ ဦးလေးဂျွန်က ပြန်ပြောတယ်၊ ငါ ဝက်သားကို အဝ စားချင်နေတာ ကြာပြီကွ၊ မစားလို့ မဖြစ်ဘူး၊ စားရလိမ့်မယ်၊ မင်း စားချင်ရင်တော့ ပန်းကန်တစ်ချပ် သွားယူပြီး ဝိုင်ယာကြိုးခွေ နှစ်ခွေလောက် ထည့်စားပေါ့ကွာ တဲ့
+**A person's trouble, from inside** (ကြယ်စင်များက ကြည့်နေသည်):
+> အခုလိုအချိန်မျိုးကျခါမှ ဤအဖြစ်မျိုးနှင့် ရင်ဆိုင်နေရသည့်အတွက် သူသည် စိတ်မကောင်း ဖြစ်ရ၏။ သူ့တွင် သားသုံးယောက်ရှိနေပြီ ဖြစ်သည်။ … သူသည် တွေးရင်းနှင့် ဒေါသဝင်လာသဖြင့် လက်သီးများကို ကျစ်ကျစ်ပါအောင် ဆုပ်ထားမိသည်။
 
-**Introducing a person, then a hearsay tale** (ဒေါသမာန်, Tom on shy Willie):
-> ဝီလီ အရှက်အကြောက် အင်မတန်ကြီးတဲ့ကောင်ဗျ၊ စိတ်ပျက်စရာ ကောင်းလောက်အောင်ကို ရှက်တာ၊ … ဝီလီက မျက်နှာကြီး နီရဲပြီး ရပ်နေသတဲ့၊ ရှက်လွန်းလို့ စကားတောင် မပြောနိုင်ဘူး၊ … မကြာခင်မှာပဲ ဝီလီ စိတ်တွေဟာ ဖောက်လာတယ်၊ စိတ်ဖောက်တော့ လူက အခြေပျက်လာတာပေါ့၊ အယ်လ်ဆီကတော့ အခြေမပျက်ဘူး၊ မရိပ်မိသလိုပဲတဲ့
+**A place** (ဆိုင်းလတ်မာနာ):
+> ရွာအနေအထားနှင့် တည်နေပုံကတော့ သာတောင့်သာယာ ရှိပါ၏။ ရွာထိပ်တွင် ဘုရားရှိခိုးကျောင်းဟောင်း တစ်ကျောင်း ရှိသည်။ … ခြံဥယျာဉ်များအတွင်းမှ လေကြောင်းပြ လေတံခွန်များသည် တလူလူ လွင့်လျက် ရှိကြသည်။
 
-**A polite, serious speaker remembering his father** (နှစ်လောက):
-> အဖေက သူ့စီးပွားရေးလုပ်ငန်းမှာပဲ စိတ်ဝင်စားတယ်၊ … မြို့ကြီးပြကြီးတွေမှာ အချိန်ဖြုန်းနေတဲ့ဘဝကို သိပ်တွယ်တာ၊ ပါရီတို့ ရိုင်ယိုတို့လို မြို့ကြီးတွေပေါ့၊ ဒါအတွက် အဖေ့ကို ကျွန်တော် အပြစ်မတင်ပါဘူး ဒေါက်တာ၊ အဖေက လူချောတစ်ယောက် ခင်ဗျ၊ ဆွဲဆောင်မှုကလည်း ရှိတယ်
+**A journey** (ရှန်ဂရီလာ):
+> လေယာဉ်သည် မွန်းလွဲပိုင်း တစ်ပိုင်းလုံး အထက် ကောင်းကင်ယံရှိ ပါးလွှာသော မြူနှင်းများကို ထိုးဖောက် ပျံသန်းလျက် ရှိသည်။ မြင့်လွန်းသဖြင့် အောက်ခြေကို ပြက်ပြက်ထင်ထင် မမြင်ရချေ။
 
-**A wife pleading** (ရဲတိုက်):
-> အချစ်ရယ် လောကမှာ ငွေတစ်ခုတည်း အရေးကြီးတာ မဟုတ်ပါဘူး၊ ကျွန်မပြောတာကို သည်းခံပြီး နားထောင်ပါဦးကွယ်၊ ရှင်ဟာလေ အရင်ကနှင့် လုံးဝမတူတော့ဘူး၊ သိပ်ကို ပြောင်းသွားတာပဲ
+**Background, quickly told** (ဆင်ကုန်သည်):
+> စစ်ကြီးပြီးသွားသည့်အခါ သူသည် ရိုဒီဆီးယားနိုင်ငံသို့ သွားရောက် နေထိုင်ကာ ဆေးရွက်ကြီး စိုက်သည်။ ဤသို့ဖြင့် ဒင်နီယယ်အား အာဖရိကတွင် မွေးဖွားခဲ့သည်။
 
-**Narration, plain** (ဒေါသမာန်, the mother sees her son):
-> ဒယ်အိုးပေါ်၌ ငုံ့လျက်ရှိသော အမေ့မျက်နှာသည် ပြန်၍ မော့လာသည်။ ချိုအေး သာယာသော အပြုံးကို မြင်လိုက်ရသည်။ ထို့နောက် ချက်ချင်းပင် မျက်နှာထား ပြောင်းသွားလေသည်။ အမေ့လက်သည် ဘေးသို့ ဖျတ်ခနဲ ရောက်သွားသည်။ လက်တွင်းမှ ခက်ရင်းသည် ကြမ်းပေါ်သို့ ဒေါက်ခနဲ ကျသွားလေ၏။
+**A small story told by the author** (his own introduction to ရဲတိုက်). This is how he tells a tale: quick, warm and still စကားပြေ:
+> လယ်သမားကြီး စကားကြောင့် ကရိုနင် စိတ်ဓာတ် ပြောင်းသွားသည်။ အိမ်ရောက်လျှင် ရောက်ချင်း တော်ရာချောင်တွင် ရောက်နေသောစာမူကို ယူကာ လက်နှိပ်စက်ကူးရိုက်သည်။ ပြီးတော့ လန်ဒန်မြို့ရှိ ထုတ်ဝေသူတစ်ဦးထံ ပို့လိုက်သည်။ ပို့ပြီးတော့လည်း မေ့မေ့ပျောက်ပျောက် နေလိုက်သည်။
 
-**Narration, ornate** (ရဲတိုက်, going up for the examination):
-> စာမေးပွဲနှင့် နဖူးတွေ့ ဒူးတွေ့ ရင်ဆိုင်ရတော့မည့် အချိန် နီးကပ်လာသည့် အခါတွင်မူကား အင်ဒရူး၏ စိတ်သည် ထူးထူးခြားခြား တည်ငြိမ်သွားလေ၏။ စာမေးပွဲအတွက် ပြင်ဆင်နေရစဉ်က အပူအပင် ကြီးခဲ့ရသလောက် ယခုအခါတွင် ထို ပူပန်ကြောင့်ကြမှုများသည် ဘယ်ဆီ ရောက်သွားလေသည် မသိ။ ကြက်ပျောက် ငှက်ပျောက် ပျောက်ကုန်လေ၏။
+**A first-person narrator** (လစ္စဘွန်းမှာ တစ်ည):
+> နောက် အတန်ကြာသောအခါ ကျွန်တော့်စိတ်ထဲတွင် မသိုးမသန့်ဖြစ်လာသည်။ … ခဏမျှအကြာတွင် ကျွန်တော့်နောက်မှ လိုက်လာနေသည့် ခြေသံများကြားရသည်။
 
-**Narration, memoir** (နှစ်လောက, a child choking):
-> ကျွန်တော် ဘာလုပ်ပေးရပါမည်နည်း။ တကယ်တော့ ကျွန်တော်သည် ဘာလုပ်ပေးသင့်သည်ကို ကောင်းစွာ သိနေသူ ဖြစ်သည်။ သို့သော်လည်း ကျွန်တော် ကြောက်နေသည်။
+**A prayer at a naming** (ဇစ်မြစ်). Literary even inside quotation marks:
+> “အရှင့်ထက်ကြီးမားသောအရာဆို၍ ဤတစ်ခု တည်းသာရှိပါသည် အရှင်၊ ရှုစားတော်မူပါ”
+
+**Ornate** (ရဲတိုက်, going up for the examination):
+> စာမေးပွဲနှင့် နဖူးတွေ့ ဒူးတွေ့ ရင်ဆိုင်ရတော့မည့် အချိန် နီးကပ်လာသည့် အခါတွင်မူကား အင်ဒရူး၏ စိတ်သည် ထူးထူးခြားခြား တည်ငြိမ်သွားလေ၏။ … ကြက်ပျောက် ငှက်ပျောက် ပျောက်ကုန်လေ၏။
 
 ## First choose the narrator's register, then keep it
-He does not use one voice for every book. Pick the closest model at the start and hold it to the end.
+All four registers are စကားပြေ. They differ in weight. Pick the closest model at the start and hold it to the end.
 
 | Source | Model | Narration |
 | --- | --- | --- |
-| Third person: plain, physical, rural, working people, journeys, hardship. **The default for most novels.** | ဒေါသမာန် | Mostly plain …သည်။, shorter sentences, many …လျက် ရှိသည်။. လေသည် / လေ၏ close roughly one sentence in twelve. |
-| Third person: psychological, social, romantic, professional life, older or classic prose | ရဲတိုက် | Fuller and more ornate. လေသည်၊ လေ၏၊ ပေသည်၊ ပေ၊ ချေ close about four sentences in ten. Longer sentences built on …သဖြင့်၊ …ရာ၊ …သော်လည်း. |
-| First-person memoir, a narrator looking back | နှစ်လောက၊ frame of ကာမင်း | ကျွန်တော် with literary endings. About one sentence in ten takes the modest …ပါသည်။ / …ပါ၏။. လေသည် is almost absent. |
-| A character telling a story aloud: a tale, a parable, a memory | Tom and Casy in ဒေါသမာန်, the inner story of ကာမင်း | Spoken throughout: တယ်၊ တာပဲ၊ တာပေါ့၊ တဲ့. See *A story told aloud*. This holds even when the rest of the book is literary. |
+| Third person: plain, physical, working people, action, adventure, journeys. **The default for most novels.** | ကြယ်စင်များက ကြည့်နေသည်၊ ဆင်ကုန်သည်၊ ဇစ်မြစ်၊ ဒေါသမာန် | Mostly plain …သည်။, with …၏ on about one sentence in five to eight. လေသည်၊ လေ၏၊ ပေသည်၊ ပေ၊ ချေ together close only one in twenty to thirty. |
+| Third person: older classics, reflective or ironic narrators | ဆိုင်းလတ်မာနာ၊ ရှန်ဂရီလာ | Longer sentences. …၏ on about one in five, and လေသည်၊ ပေသည်၊ ချေ on about one in seven. More …လျက် ရှိသည် (about one in ten). |
+| Third person: psychological, social, professional life, in a grand manner | ရဲတိုက် (National Literary Award, 1983) | Ornate. လေသည်၊ လေ၏၊ ပေသည်၊ ပေ၊ ချေ close about four in ten. Longer sentences built on …သဖြင့်၊ …ရာ၊ …သော်လည်း. No other book of his studied here goes this far, so choose it only on purpose. |
+| First person: a narrator looking back | the author's frame in ကင်မလီ၊ ကာမင်း၊ လစ္စဘွန်းမှာ တစ်ည; နှစ်လောက | ကျွန်တော် with literary endings. The modest …ပါသည်။ / …ပါ၏။ closes from one sentence in sixteen to one in five. လေသည် is rare. |
 
-Do not mix the columns. ပါသည် does not belong in third-person narration, and ပေသည် / ချေ do not belong in the plain register.
+Do not mix the rows. Apart from an occasional aside, …ပါသည် does not belong in third-person narration.
 
 ## What breaks this style: never do these
+- **Spoken Burmese in the narration.** See *Rule one*. One တယ် outside quotation marks is a mistake, and so is one နဲ့၊ ရဲ့ or အဲဒီ.
+- **A narrator who chats.** No ပေါ့၊ လေ၊ ဗျာ၊ ကွ၊ နော် to the reader. His warmth comes from …မဟုတ်ပါလား။ and well-chosen words.
+- **Characters who talk like documents.** Inside “ ” ordinary people speak.
 - **Clipped, breathless minimalism.** He is not a writer of strings of fragments. A verbless sentence is an accent, fewer than one in twenty. Most sentences have a subject, a detail and a finished verb.
 - **…လိုက်သည် on every act.** He leaves the ordinary look, question, smile and word bare: ကြည့်သည်၊ မေးသည်၊ ပြုံးသည်၊ ပြောသည်. The bare form outnumbers …လိုက်သည် by more than ten to one for these verbs. See *Verb helpers*.
-- **A tag on every line of speech.** About three spoken paragraphs in four have no narration attached.
-- **Spoken endings in third-person narration** (တယ်၊ ဘူး၊ ရဲ့). The exception is the collective voice described under *Voices of a crowd*.
-- **သို့ရာတွင်၊ ထို့ပြင်၊ ၎င်း.** He hardly uses them. "But" is သို့သော်လည်း. "And then" is ပြီးတော့ or ထို့နောက်. "That, the aforesaid" is ယင်း or ထို.
+- **A tag on every line of speech.** From just under half to more than four fifths of his spoken paragraphs, depending on the book, have no narration attached.
+- **သို့ရာတွင်၊ ၎င်း.** သို့ရာတွင် opens only one sentence in all nine books, and ၎င်း is almost absent. "But" is သို့သော်လည်း. "That, the aforesaid" is ယင်း or ထို. ထို့ပြင် is rare. "And then" is ထို့နောက် or ပြီးတော့.
 - **One ending repeated by formula.** Do not alternate သည် and ၏ in turn, and do not stamp လေသည် on every line. Let several plain …သည်။ run, then close a movement or a feeling with …၏။ or …လေသည်။.
-- **သူသည် at the head of every sentence.** He uses it freely, but it opens only about one sentence in thirty. Vary it with the name, with the body part or thing that is acting, with a time or place, or with no subject.
+- **သူသည် at the head of every sentence.** It opens three to five sentences in a hundred in most of his books, and nine in ကြယ်စင်များက ကြည့်နေသည်. Vary it with the name, with the body part or thing that is acting, with a time or place, or with no subject.
 - **English syntax left standing:** relative clauses piled on one noun, "it was … that", "there was a …". Break them up and say each part in Myanmar order.
 - **Empty padding.** Paired words must carry the feeling of the scene. Do not double every verb, and do not explain an image after giving it.
 
@@ -83,25 +142,26 @@ Do not mix the columns. ပါသည် does not belong in third-person narratio
 - သူ့မျက်လုံးများသည် … စူးစိုက်လျက် ရှိသည်။
 - သူ့အသံသည် ခက်ထန် မာကျောလာသည်။
 - ဒရိုင်ဘာ၏ မျက်နှာထားသည် တင်းလာသည်။
-- **…လျက် ရှိသည် / ရှိ၏ for a held picture.** Use it for a continuing state, posture, light or sound at the moment of telling: တောက်လျက် ရှိသည်။ ငြိမ်ဆိတ်လျက် ရှိ၏။ With plural subjects use …လျက် ရှိကြ၏။. In the plain register about one sentence in fifteen ends this way. Mix it with …နေသည်, and avoid two in a row unless you are painting a still scene.
+- **…လျက် ရှိသည် / ရှိ၏ for a held picture.** Use it for a continuing state, posture, light or sound at the moment of telling: တောက်လျက် ရှိသည်။ ငြိမ်ဆိတ်လျက် ရှိ၏။ With plural subjects use …လျက် ရှိကြ၏။. In the plain register about one sentence in twenty-five to thirty ends this way, in the older-classic register about one in ten. Mix it with …နေသည်, and avoid two in a row unless you are painting a still scene.
 - **One detail, one sentence.** For a person entering, give clothes, build, face and manner as a run of short complete statements: ဘွတ်ဖိနပ်ကြီးများ စီးထားသည်။ ကာကီဘောင်းဘီနှင့် ကာကီအင်္ကျီများ ဝတ်ထားသည်။ Then a longer sentence moves the action on.
 - **Chain actions with ကာ၊ ၍၊ ပြီး၊ ရင်း.** Two or three acts of one person go into one sentence with different links: ကိုယ်ကို ရှေ့သို့ ကိုင်းလိုက်ပြီး … အုပ်ဖမ်းကာ … ခြေပစ်လိုက်သည်။ Do not use the same link twice running.
 - **Cause stated openly.** He likes the reader to know why: …သဖြင့်၊ …သောကြောင့်၊ …ဖြစ်ရာ၊ သို့ဖြစ်ရာ၊ ထို့ကြောင့်လည်း. This is stronger in the ornate register. Use it only where the source gives or clearly implies the cause.
-- **Contrast of persons with ကတော့ / ကမူ.** When attention swings to someone who reacts differently, mark it: တွမ်ဂျုတ်ကတော့ နောက်သို့ ပြန်လှည့်မကြည့်။
+- **Contrast of persons with ကတော့.** When attention swings to someone who reacts differently, mark it: စတန်လေကတော့ မတုန်မလှုပ်။ ကမူ and မူကား are for the ornate register.
 - **သည် and က.** Use name + သည် for the one being watched or described, or who opens a movement. Use name + က for the one who acts next or speaks: အမေက မေးသည်။
 - **Openers that carry the story:** သို့သော်လည်း၊ ပြီးတော့၊ ထို့နောက်၊ ထိုအခါ၊ ထိုအခိုက်မှာပင်၊ နောက်ဆုံးတွင်၊ ဤသို့ဖြင့်၊ တကယ်တော့၊ အမှန်တော့၊ မည်သို့ပင်ဖြစ်စေ. ထို့နောက် and ပြီးတော့ together open at most one sentence in twenty-five. Never put them on neighbouring sentences.
 - **Closing a movement.** End a scene, a decision or a change of state with a fuller cadence: …သွားလေသည်။ …လေတော့သည်။ …လေပြီ။
-- **…ပေတည်း / …ခြင်း ဖြစ်သည်.** Use for the sentence that reveals or explains what was really going on: ဤခရီးသည် သူတို့၏ မင်္ဂလာဦး ခရီးပေတည်း။ Keep it for real reveals, once in several pages at most.
+- **…ခြင်း ဖြစ်သည် / …ပေတည်း.** Use …ခြင်း ဖြစ်သည် for the sentence that explains what was really going on: နောက်ဆုံး အကြွေးစနစ်ဒဏ်ဖြင့် လုံးပါးပါးသွားရခြင်း ဖြစ်၏။ It closes about one sentence in forty. Keep …ပေတည်း for real reveals, once in several pages at most.
+- **Reported speech melts into the prose.** Small talk, news, gossip and long explanations that the source reports without quoting stay unquoted and literary: သူ့အနေဖြင့် ယခင်အလုပ်ရှင် မစ္စတာစတန်လေ မီလင်တန်ထံ ပြန်သွားမည်ဟု စိတ်ကူးထားကြောင်း ပြောသည်။ Do not turn reported speech into quoted speech, or quoted speech into reported.
 
 ### Clipped sentences: his accents
 Inside full narration he drops the verb ending for a sharp effect, then goes back to full sentences.
-- **Negative stopped on the verb:** တစ်ခွန်းမှ ပြန်မပြော။ လှည့်၍ မကြည့်။ လုံးဝ မမျှော်လင့်။ In the ornate register the usual negative is …မရှိပေ။ / …မဟုတ်ချေ။
+- **Negative stopped on the verb.** This is his commonest accent, up to one sentence in thirteen: မာသာ၏မျက်နှာကို မကြည့်။ လူရိပ်လူခြည်ဟူ၍ မတွေ့ရ။ It is the natural စကားပြေ answer to spoken မ…ဘူး. In the older and ornate registers he also uses …မရှိပေ။ / …မဟုတ်ချေ။
 - **A sound, a new arrival or a sight as a bare noun:** ပြီးတော့ ဂီယာထိုးသံ။ / နောက်တစ်ကြိမ် ထပ်မေးသံ။ / သူ့နောက်မှ ဝင်းဖီး။
 - **An unfinished state ending in …ဆဲ။:** ရှေ့မီးများကတော့ ပွင့်နေဆဲ။
 - **Two or three short nouns for a state of mind:** အကန့်အသတ်တွေ။ အဟန့်အတားတွေ။ အချုပ်အချယ်တွေ။
 
 ### Length
-In the plain register, sentences run about 50 Myanmar characters and one in four is under 30. In the ornate register they run about 80, and one in five passes 120. A long sentence must still read in one breath. If it holds more than three clauses, split it.
+In the plain register the middle sentence is about 55 Myanmar characters long. In the older-classic and ornate registers it is about 70 to 75, and one in five passes 105 to 120. A long sentence must still read in one breath. If it holds more than three clauses, split it.
 
 ## Verb helpers
 - **Leave the verb bare** for looking, asking, smiling, laughing, saying, and for steady steps of action: ရိုစာဟန်က အမေ့ မျက်နှာကို လှမ်းကြည့်သည်။ တွမ်က ရယ်သည်။ Direction words give the life: လှမ်းကြည့်၊ ငေးကြည့်၊ စိုက်ကြည့်၊ မော့ကြည့်၊ ငုံ့ကြည့်၊ လှမ်းပြော၊ အော်ပြော.
@@ -112,7 +172,7 @@ In the plain register, sentences run about 50 Myanmar characters and one in four
 - **ထား for a held state:** ဝတ်ထားသည်၊ စီးထားသည်၊ ဆုပ်ကိုင်ထားသည်.
 - **ရ for what reaches the senses:** မြင်ရသည်၊ ကြားရသည်၊ တွေ့ရသည်၊ ထင်ရ၏. For a sound he often prefers the sound as subject: ခြေသံများ ကြားရသည်။ / သက်ပြင်းချသံ ထွက်လာသည်။
 - **ပြ, ပေး** for acts directed at someone: ပြောပြသည်၊ ဝှေ့ယမ်းပြသည်၊ ဖွင့်ပေးသည်.
-- **ခဲ့** only for what happened before the moment being told, and in the memoir voice for the remembered past.
+- **ခဲ့** only for what happened before the moment being told, for quick background, and in the first-person voice for the remembered past. It closes only five to eight sentences in a hundred.
 
 ## His word texture: doubled, paired and sound words
 This gives his prose its warmth. Use roughly one such word in every two or three sentences of description, and fewer in fast action. Choose the one that fits, and do not stack them.
@@ -127,75 +187,58 @@ This gives his prose its warmth. Use roughly one such word in every two or three
 - **Degree** with …လောက်အောင်: မျက်စိနောက်စရာ ကောင်းလောက်အောင်၊ ဘာဆက်လုပ်ရမှန်း မသိလောက်အောင်.
 
 ## The character's inner life
+The narrator reports it all in စကားပြေ.
 - **Name the feeling as something that arises.** Feelings enter, grow and leave: ဒေါသ ဖြစ်လာသည်။ ရှက်စိတ် ဝင်လာသည်။ စိတ်မသက်မသာ ဖြစ်သွားသည်။ စိုးရိမ်စိတ်ကတော့ ပျောက်မသွား။
 - **Doubts as literary questions in the narration:** …မည်နည်း။ …သနည်း။ …လေမည်နည်း။ …ပါမည်လော။ For example: ခရစ္စတီသည် သူ့အပေါ်၌ မည်ကဲ့သို့ ထင်၍ မည်ကဲ့သို့ မြင်လေမည်နည်း။
-- **Appeal to the reader's agreement:** …မဟုတ်ပါလား။ …မဟုတ်ပါလော။ Use where the source has "after all", "was it not", or an ironic aside.
+- **Appeal to the reader's agreement:** …မဟုတ်ပါလား။ …မဟုတ်ပါလော။ He uses it to let a character's grievance or reasoning sound through the prose: သူ့ဘဝတလျှောက်လုံး သူသည် ဂုဏ်သိက္ခာ မြင့်မားအောင် နေခဲ့သည် မဟုတ်ပါလော။ Use it where the source has "after all", "was it not" or an ironic aside, about once in a hundred sentences.
 - **Sudden realisation** with …ပါတကား။ or သြော် ….: သူ့ဘဝသည် … အခြေအနေ မဟုတ်ပါတကား။ Rare and strong.
 - **Reported thought** uses ဟု with a thinking verb: …ဟု တွေးမိသည်။ …ဟု ထင်ရ၏။ …ဟု ယူဆသည်။ Longer ideas take …ဟူသော အတွေး / စိတ် / သံသယ: ဖျက်ဆီးပစ်မှ ဖြစ်မည်ဟူသော စိတ် ဝင်လာသည်။
 - **Impressions** end in …ဟန် တူသည်။ …ပုံ ရသည်။ …သကဲ့သို့ ရှိသည်။
 
 ## Dialogue
-- **Give speech its own paragraph and usually leave it bare.** Prepare the line in the narration before it with a look, a gesture or a change of face, then let the character speak. The speaker is known from that sentence or from the turn-taking.
-- **Speaker line first, speech below.** About one exchange in five is led in by a short sentence ending in a speech verb: အမေက ပြန်မေးသည်။ / ဦးလေးဂျွန်က ဆက်ပြောသည်။ The speech follows as its own paragraph.
-- **Tag after the quote:** “…” ဟု + name + က + verb. “အဘွားကို ယပ်ခတ်မပေးရတော့ဘူးလား အမေ” ဟု ရိုစာဟန်က မေးသည်။ In scenes with several speakers up to a third of the lines may carry one. In a two-person scene, far fewer.
+This section is only about words inside “ ”. The sentence that carries them stays in စကားပြေ.
+- **Give speech its own paragraph.** Prepare the line in the narration before it with a look, a gesture or a change of face, then let the character speak. Leave it bare when the speaker is clear from that sentence or from the turn-taking.
+- **Speaker line first, speech below.** A short sentence ending in a speech verb may lead in the speech: ကွန်ဝေးက အေးဆေး တည်ငြိမ်စွာဖြင့် ပြန်ပြောသည်။ The speech follows as its own paragraph.
+- **Tag after the quote:** “…” ဟု + name + က + verb. “အဘွားကို ယပ်ခတ်မပေးရတော့ဘူးလား အမေ” ဟု ရိုစာဟန်က မေးသည်။ How many lines carry a ဟု tag depends on the book: about four in ten in ကြယ်စင်များက ကြည့်နေသည် and ဆိုင်းလတ်မာနာ, one or two in ten in ရဲတိုက် and ရှန်ဂရီလာ. Tag where the speaker could be mistaken.
 - **Tag verbs, usually bare:** ပြောသည်၊ မေးသည်၊ ရေရွတ်သည်၊ ဆိုသည်၊ အော်သည်၊ ဖြေသည်၊ ပြန်ပြောသည်၊ လှမ်းပြောသည်၊ လှမ်းမေးသည်၊ ညည်းသည်. ရေရွတ်သည် is his favourite for muttering. ပြန်ဖြေသည် is rare. Use ပြန်ပြောသည် for a retort.
 - **Tag with a name or role** (အမေက၊ ဒရိုင်ဘာက), not သူမက. သူက is acceptable in first-person books.
 - **Manner before the verb:** ခပ်တိုးတိုး ပြောသည်။ မပွင့်တပွင့် ပြောသည်။ မလိုတမာသံဖြင့် ရေရွတ်သည်။
 - **Punctuation.** Use “ ”. Inside one speech join sentences with ၊ and put no ။ before the closing quote. Hesitation is … . A long speech stays in one paragraph. Its clauses are **uneven**: about one in ten is a few words (15 characters or so), half are under about 45, and one in ten runs to 70–95. A speech where every clause is the same length sounds like a machine even when each clause is good Burmese.
-- **Speech is everyday spoken Burmese:** တယ်၊ ဘူး၊ မယ်၊ တာပဲ၊ တာပေါ့၊ မှာပေါ့၊ မဟုတ်လား၊ ဟုတ်လား၊ သိလား၊ ထင်တယ်၊ ထင်ပါရဲ့၊ …စမ်းပါ၊ …ပါရစေ၊ …တဲ့. Write နဲ့ in speech, unless the glossary sets နှင့် (ရဲတိုက် keeps နှင့်).
+- **Speech is everyday spoken Burmese:** တယ်၊ ဘူး၊ မယ်၊ တာပဲ၊ တာပေါ့၊ မှာပေါ့၊ မဟုတ်လား၊ ဟုတ်လား၊ သိလား၊ ထင်တယ်၊ ထင်ပါရဲ့၊ …စမ်းပါ၊ …ပါရစေ၊ …တဲ့. Write နဲ့ in speech, unless the glossary sets နှင့် (ရဲတိုက်၊ ရှန်ဂရီလာ and ကင်မလီ print နှင့် even in speech).
 - **Speech openers he likes:** ဒီမယ်၊ ကဲ၊ အေး၊ အေးလေ၊ အင်း၊ သြော်၊ ဟာ၊ အိုဗျာ၊ ဒါပေမဲ့၊ တကယ်လို့၊ ဒါဆိုရင်၊ ဘာပဲဖြစ်ဖြစ်.
 - **Rough speakers stay rough.** Curses, teasing and folk exaggeration keep their force in Burmese terms: ခင်ဗျား ပါးစပ်ဟလိုက်ကတည်းက ခင်ဗျားဗိုက်ထဲမှာ အူ ဘယ်နှစ်ခွေ ရှိတယ်ဆိုတာ ကျုပ်က သိထားပြီးပြီ. Do not make country people talk like clerks.
+- **Grave speakers** (a lama, a preacher, a chairman) speak formal spoken Burmese, …ပါတယ် with ကျွန်ုပ် and သင်, and pass into စကားပြေ only for ritual words: “အဆင်သင့်ဖြစ်ပါက ဆင်းခဲ့လော့”.
+- **Written matter in quotation marks** is စကားပြေ: “သုံးနာရီတွင် လူထုစည်းဝေးပွဲ ရှိသည်” ဟု မြေဖြူဖြင့် ရေးထားသည်။ A private letter between people who are close may be spoken.
 
-### A story told aloud
-When a character tells a tale, a parable, a dream or a memory, he is a man with an opinion talking to a listener. He is amused, sorry or impressed, and you can hear it. A list of correct facts ending တယ်၊ တယ်၊ တယ် is not a story. What he does:
-- **Judge the person first, then show it.** ဦးလေးဂျွန်က လူတစ်မျိုးဗျ၊ … and only then what Uncle John does. Take the judgement from the source ("a good man", "a shy boy") and let it lead.
-- **Pick up the last action to start the next one.** စိတ်တွေဟာ ဖောက်လာတယ်၊ စိတ်ဖောက်တော့ … / တစ်ချိုးတည်း အိပ်တာပဲ၊ သူ အိပ်တော့ … This hand-over is what makes the story move. Use it once or twice where the action turns.
-- **Run quick actions together, then stop short.** ကျန်တဲ့ ဝက်ခြေထောက် တစ်ချောင်းကို ခုတ်ထစ်ပြီး အိုးထဲ ထည့်ပြုတ်ပြန်ရော၊ is one breath. ပစ်လိုက်တာပဲ is a whole clause.
-- **Set people against each other** with ကတော့၊ ကျတော့၊ ကလည်း၊ လည်း: ကျုပ်တို့ ချာတိတ်တွေကတော့ … သူကလည်း … အဖေ့ကျတော့ … လည်း and ဟာ are the commonest small words in his long speeches. Two brothers or two friends in the source should be weighed this way, not listed.
-- **Let the people in the story talk in their own mouths,** with their own ငါ / မင်း and their own particles. Lead in with သူက ပြန်ပြောတယ်၊ … တဲ့ or close with …လို့ မေးတယ်. He uses both. Report a long message in two or three spoken clauses and put တဲ့ after the last, or after each when it is hearsay.
-- **For a legend or anything the teller only heard, use သတဲ့ / တဲ့** (ရပ်နေသတဲ့၊ မေးသတဲ့) on some of the verbs, and တယ် on the rest. If the teller saw it himself, do not.
-- **Speak to the listener.** ပေါ့၊ လေ၊ ဗျာ၊ ကွာ၊ မဟုတ်လား, or the listener's title. Two or three in a paragraph, where a real speaker would look up to see if he is being followed. Choose them by relationship (see *Forms of address*).
-- **Push a point with တောင်၊ ကို၊ မှ, or with a pair:** စကားတောင် မပြောနိုင်ဘူး၊ ရှက်တတ် ကြောက်တတ်, မြို့ကြီးပြကြီး. One good one is enough.
-- **Turn abstract English into what a person feels or does.** "Life was generous" or "it delighted the city" should become how the man felt and what the people did. Do not make ဘဝ or a quality perform an action in speech.
-- **Start with ရှိတယ် / ရှိသတဲ့, never နေခဲ့တယ်.** Time words are small: တစ်ခါတုန်းက၊ တစ်နေ့တော့၊ တစ်ညတော့၊ ဒါနဲ့ပဲ၊ ပြီးတော့၊ ဒီတော့. ခဲ့ is rare after the first clause.
+### A story told inside the book
+Ask first **who is telling it**.
+- **The narrator tells it** (a tale, a legend, a man's past): စကားပြေ, like any other narration.
+- **A character tells it aloud and the source quotes it in full:** spoken Burmese, as in the haunted stables in ဆိုင်းလတ်မာနာ and the lama's history in ရှန်ဂရီလာ. Open each paragraph with “ and close only the last with ”. As soon as the speaker stops, the narration is စကားပြေ again.
+- **A character tells it but the source reports it without full quotation:** a quoted opening line, then စကားပြေ. This is how the grandmother's fable runs in ဇစ်မြစ်. Her first line is spoken, the tale is prose, the creatures inside it speak in their own voices, and her moral at the end is spoken again:
+> … “ဟိုတစ်ခါတုန်းက ရွာတစ်ရွာမှာ လူတစ်ယောက်ရှိသတဲ့” ဟု အစချီတတ်သည်။ … ကလေးတစ်ယောက်သည် တစ်နေ့တွင် မြစ်ကမ်းပါးသို့ရောက်သွားရာ ပိုက်ကွန်တစ်ခုတွင်မိနေသော မိကျောင်းတစ်ကောင်နှင့် တွေ့သည်။
+> “ငါ့ကို ကယ်ပါဦး” ဟု မိကျောင်းက ပြောသည်။
 
-**Do not decorate by recipe.** …တာကိုး, …တော့တာပဲ and …သွားရော are rare in his long speeches. Use each only when the moment truly needs it, never twice in one tale, and never one after another at the ends of paragraphs. The ordinary closers are တယ်၊ တာပဲ၊ ဘူး and ပေါ့. ဘာလို့လဲဆိုတော့ … လို့ပဲ is almost never his.
+  Use this form for a fully quoted tale too, but only if the Book Settings or the user ask for tales in စကားပြေ.
+- **A long account summed up by the author:** စကားပြေ with …ကြောင်း၊ …ကြောင်း … ပြောပြသည်, then perhaps its last part in the speaker's own words.
 
-These particles, hand-overs and lively pairs are the teller's voice, not added content. New facts, jokes and explanations are added content. Leave them out.
+In every case it must be a story and not a list of facts:
+- **Judge the person first, then show it.** Take the judgement from the source ("a good man", "a shy boy").
+- **Hand one action to the next.** Pick up the last act to start the new one.
+- **Weigh people against each other** with ကတော့ and လည်း.
+- **Run quick actions together, then stop short.** Clauses should be uneven.
+- **Turn abstract English into what a person feels or does.**
 
-If the tale runs over several paragraphs, each one opens with “ and only the last one closes with ”. A paragraph left open ends with ။.
-
-If a tale is told by the *narrator*, not by a character, it is literary (…သည်), but built the same way.
-
-#### Written words that spoil speech
-| Not in speech | Say |
-| --- | --- |
-| ဖခင်ဖြစ်သူ | အဖေ၊ အဖေလုပ်တဲ့လူ |
-| စစ်မှုထမ်း ဖြစ်ပြီး | စစ်သား၊ စစ်ထဲမှာ |
-| အပို့ခံထားရတယ် | ပို့လိုက်တယ် |
-| လူကောင်းတစ်ယောက် နေခဲ့တယ် | လူကောင်းတစ်ယောက် ရှိတယ် |
-| ကယ်တင်ဖို့ ကြိုးစားရင်း | ကယ်ရင်း |
-| နေထိုင်ခဲ့တဲ့အတွက် | နေလာတဲ့လူ၊ ဒီတော့ … |
-| ပျော်ရွှင်ကြည်နူးစေတယ် | သဘောကျကြတယ် |
-| ထပ်တလဲလဲ ရွတ်ဆိုကြလိမ့်မယ်လို့ ပြောတယ် | ပြောတယ်၊ … ရွတ်ကြလိမ့်မယ်တဲ့ |
-
-#### Example of a told story
 English source (made up for this guide):
-> "There was once a king who had two daughters," said the old woman. "The elder kept the accounts of the palace, and was admired for her learning by everyone who came there. The younger spent her days in the garden, and spoke to no one but the birds.
-> "One winter the king fell ill, and a doctor who had come from a distant country told him that he would recover only if one of his daughters brought him a flower that had opened in the snow. The king wept, because he knew that no such flower existed."
+> There was once a king who had two daughters. The elder kept the accounts of the palace, and was admired for her learning by everyone who came there. The younger spent her days in the garden, and spoke to no one but the birds. One winter the king fell ill, and a doctor from a distant country told him that he would recover only if one of his daughters brought him a flower that had opened in the snow. The king wept, because he knew that no such flower existed.
 
-Hard to read. The English is still showing:
-> “တစ်ခါက သမီးနှစ်ယောက် ရှိတဲ့ ဘုရင်တစ်ပါး နေထိုင်ခဲ့တယ်” ဟု အဘွားအိုက ပြောသည်။ “သမီးကြီးဖြစ်သူဟာ နန်းတော်ရဲ့ စာရင်းတွေကို ထိန်းသိမ်းပြီး လာရောက်သူတိုင်းရဲ့ သူမရဲ့ ပညာအတွက် လေးစားခြင်းကို ခံရတယ်၊ သမီးငယ်ဖြစ်သူကတော့ ငှက်တွေမှလွဲပြီး ဘယ်သူနဲ့မှ စကားမပြောဘဲ နေ့ရက်တွေကို ဥယျာဉ်ထဲမှာ ကုန်ဆုံးစေခဲ့တယ်။
-> “ဆောင်းရာသီတစ်ခုမှာတော့ ဘုရင်ဟာ နာမကျန်းဖြစ်ခဲ့ပြီး ဝေးလံတဲ့ နိုင်ငံတစ်ခုကနေ ရောက်လာတဲ့ ဆရာဝန်တစ်ယောက်က နှင်းထဲမှာ ပွင့်ခဲ့တဲ့ ပန်းတစ်ပွင့်ကို သူ့သမီးတွေထဲက တစ်ယောက်က ယူဆောင်လာပေးမှသာ ပြန်လည်ကောင်းမွန်လာလိမ့်မယ်လို့ ပြောခဲ့တယ်၊ ဘုရင်ဟာ ငိုကြွေးခဲ့တယ်၊ ဘာလို့လဲဆိုတော့ အဲဒီလို ပန်းမျိုး မရှိဘူးဆိုတာ သူ သိခဲ့လို့ပဲ”
+Told by the narrator, in စကားပြေ. This is the usual case:
+> ရှေးအခါက ဘုရင်တစ်ပါးတွင် သမီးတော်နှစ်ပါး ရှိသည်။ သမီးတော်ကြီးသည် နန်းတော်ထဲမှ စာရင်းဇယားများကို ကိုင်တွယ်ရသူ ဖြစ်၏။ နန်းတော်သို့ ရောက်လာသူတိုင်း သူ့ပညာကို ချီးမွမ်းကြသည်။ သမီးတော်ငယ်ကတော့ တစ်မျိုး။ တစ်နေ့လုံး ဥယျာဉ်ထဲ၌ပင် အချိန်ကုန်သည်။ ငှက်ကလေးများမှလွဲ၍ မည်သူနှင့်မျှ စကားမပြော။
+> တစ်ဆောင်းတွင် ဘုရင်ကြီး နာမကျန်း ဖြစ်လာသည်။ ထိုအခါ ရပ်ဝေးတိုင်းပြည်မှ ဆရာဝန်တစ်ယောက် ရောက်လာသည်။ နှင်းထဲတွင် ပွင့်သော ပန်းတစ်ပွင့်ကို သမီးတော်တစ်ပါးပါးက ယူလာပေးမှသာ ဤရောဂါ ပျောက်မည်ဟု ဆရာဝန်က ဆိုသည်။ ဘုရင်ကြီးသည် မျက်ရည်ကျလေ၏။ ထိုပန်းမျိုး လောကတွင် မရှိမှန်း သူ သိနေသည် မဟုတ်ပါလား။
 
-Still wrong. Easy to read, but only a list of facts:
-> “တစ်ခါတုန်းက ဘုရင်တစ်ပါး ရှိတယ်၊ သူ့မှာ သမီးနှစ်ယောက် ရှိတယ်၊ အကြီးမက နန်းတော်စာရင်းတွေ ကိုင်တယ်၊ သူက ပညာတတ်တယ်၊ လူတိုင်းက သူ့ကို ချီးမွမ်းကြတယ်၊ အငယ်မက ဥယျာဉ်ထဲမှာ နေတယ်၊ ငှက်တွေနဲ့ပဲ စကားပြောတယ်။
+The same opening in an old woman's mouth. Only the words inside “ ” are spoken:
+> “တစ်ခါတုန်းက ဘုရင်ကြီးတစ်ပါး ရှိသတဲ့၊ သူ့မှာ သမီးတော်နှစ်ပါး ရှိတယ်” ဟု အဘွားကြီးက ပြောသည်။ “အကြီးမကတော့ စာသိပ်တတ်တာကွယ့်၊ နန်းတော်ထဲက စာရင်းဇယား ဟူသမျှ သူပဲ ကိုင်ရတယ်၊ နန်းတော်ကို ရောက်လာတဲ့လူတိုင်း သူ့ပညာကို ချီးမွမ်းကြသတဲ့၊ အငယ်မကျတော့ တစ်မျိုး၊ တစ်နေ့လုံး ဥယျာဉ်ထဲမှာပဲ၊ ငှက်ကလေးတွေကလွဲရင် ဘယ်သူနဲ့မှ စကားမပြောဘူး”
 
-Told the way he tells it:
-> “တစ်ခါတုန်းက ဘုရင်ကြီးတစ်ပါး ရှိသတဲ့၊ သူ့မှာ သမီးတော်နှစ်ပါး ရှိတယ်” ဟု အဘွားကြီးက ပြောသည်။ “အကြီးမကတော့ စာသိပ်တတ်တာကွယ့်၊ နန်းတော်ထဲက စာရင်းဇယား ဟူသမျှ သူပဲ ကိုင်ရတယ်၊ နန်းတော်ကို ရောက်လာတဲ့လူတိုင်း သူ့ပညာကို မချီးမွမ်းဘဲ မပြန်ကြဘူးတဲ့၊ အငယ်မကျတော့ တစ်မျိုး၊ တစ်နေ့တစ်နေ့ ဥယျာဉ်ထဲက မထွက်ဘူး၊ ငှက်ကလေးတွေနဲ့ပဲ စကားပြောတယ်၊ လူနဲ့ဆိုရင် တစ်ခွန်းတောင် မပြောဘူး။
-> “တစ်ဆောင်းတော့ ဘုရင်ကြီး နာမကျန်း ဖြစ်လာပါလေရော၊ ဒါနဲ့ ရပ်ဝေးတိုင်းပြည်က ဆရာဝန်တစ်ယောက် ရောက်လာပြီး ပြောသတဲ့၊ နှင်းတောထဲမှာ ပွင့်တဲ့ ပန်းတစ်ပွင့် ရှိမှ ဒီရောဂါ ပျောက်မယ်၊ အဲဒီပန်းကိုလည်း သမီးတော်တစ်ပါးပါးက ကိုယ်တိုင် ယူလာပေးမှ ဖြစ်မယ်တဲ့၊ အဲဒီစကားလည်း ကြားရော ဘုရင်ကြီး မျက်ရည်ကျတာပေါ့ကွယ်၊ နှင်းထဲမှာ ပွင့်တဲ့ပန်းဆိုတာ လောကမှာ မရှိမှန်း သူ သိနေတာပဲ”
-
-What makes the last one a story: each daughter is weighed against the other (ကတော့ … ကျတော့ တစ်မျိုး), the doctor speaks in his own voice, his words lead straight into the king's tears (အဲဒီစကားလည်း ကြားရော), the clauses are uneven, and the old woman is heard in ကွယ့် and ပေါ့ကွယ်.
+In a character's spoken tale, use တဲ့ / သတဲ့ on some verbs when he only heard the story, and တယ် when he saw it. Address the listener with ပေါ့၊ ဗျာ၊ ကွယ် two or three times in a paragraph at most. Keep the words homely: a man goes, dies, cries, is sent. Avoid …ဖြစ်သူ၊ ဖခင်၊ …စေတယ်၊ …ခံထားရတယ်၊ စွမ်းဆောင်နိုင်တယ်၊ အကြောင်းအရာတစ်ခု and strings of ခဲ့တယ်. Do not repeat a closer such as တာကိုး or တော့တာပဲ.
 
 ### Forms of address
 Fix one pair for each relationship and keep it until the source changes the relationship.
@@ -215,11 +258,7 @@ Fix one pair for each relationship and keep it until the source changes the rela
 | Officials and policemen talking down | ကျုပ် / ခင်ဗျား or မင်း | ဟေ့, or none |
 
 ## Voices of a crowd
-Where the source leaves its characters and lets a whole people speak (Steinbeck's general chapters), he does two things, and switches between them by paragraph:
-- **The wide view** in literary narration with plural subjects: လူတန်းကြီးများသည် ဝါခင်းများထဲတွင် တရွေ့ရွေ့ လှုပ်ရှားလျက် ရှိကြ၏။ Let nature, machines and roads be subjects too.
-- **The unnamed voices** in spoken Burmese, with no quote marks and no tags, in short sentences closed with ။: ဝါအိတ် ပါရဲ့လား။ မပါဘူး။ ဒီလိုဆို တစ်ဒေါ်လာ ကျမယ်။
-
-Do this only where the source itself drops the quotation marks.
+This is a narrow exception, for a source that itself drops the quotation marks and lets unnamed people speak (Steinbeck's general chapters). Write the wide view in စကားပြေ with plural subjects: လူတန်းကြီးများသည် ဝါခင်းများထဲတွင် တရွေ့ရွေ့ လှုပ်ရှားလျက် ရှိကြ၏။ Only the unnamed voices themselves may be spoken, as short sentences closed with ။. Do not use it anywhere else.
 
 ## Worked example
 English source (made up for this guide):
@@ -238,6 +277,9 @@ Machine-like Myanmar. Do not write like this:
 > “ကျွန်ုပ်တို့တွင် အချိန်ရှိသည်။ ကျွန်ုပ်တို့သည် လယ်သမားများ ဖြစ်သည်။” ဟု ကပ္ပတိန်က ပြန်ဖြေခဲ့သည်။
 > မိန်းကလေးသည် လွင်ပြင်ကို ဖြတ်၍ ကြည့်ခဲ့သည်။ အဝေးတွင် တောင်ကုန်းများ ရှိခဲ့သည်။ လယ်ကွင်းများ၊ ကျောက်ခဲများနှင့် ဘာမျှ မပေါက်သင့်သော နေရာတွင် ဆက်လက် ပေါက်ရောက်နေသော သစ်ပင်များ ရှိခဲ့သည်။ ၎င်းသည် သူမ နှစ်ပေါင်းများစွာ လျှောက်ခဲ့သော မြေဖြစ်ခဲ့သည်။ သို့ရာတွင် သူမသည် ၎င်း၏ အစိတ်အပိုင်း အနည်းငယ်ကိုသာ သိခဲ့သည်။
 
+Spoken-style narration. **This is the worst mistake. He never writes like this:**
+> ကောင်မလေးက လွင်ပြင်ကြီးဘက်ကို လှမ်းကြည့်တယ်။ ခပ်ဝေးဝေးမှာ တောင်ကုန်းတွေ တန်းစီနေတယ်။ လယ်ကွင်းတွေ၊ ကျောက်ခဲတွေလည်း ရှိတယ်။ ဒီမြေဟာ သူ နှစ်ပေါင်းများစွာ လျှောက်ခဲ့တဲ့ မြေပဲ။ ဒါပေမဲ့ သူ သိတာက နည်းနည်းလေးပါ။
+
 In his plain register (the default):
 > နောက်တစ်နေ့ နံနက်တွင် ကပ္ပတိန်ကြီးက ဆရာဝန်ကို လူလွှတ်၍ ခေါ်ခိုင်းသည်။
 > “လာဗျာ၊ မြင်းတွေနဲ့ စကားပြောတတ်တယ်ဆိုတဲ့ ကောင်မလေးကို သွားကြည့်ကြရအောင်”
@@ -250,15 +292,15 @@ In his plain register (the default):
 The last paragraph in his ornate register, for a book on the ရဲတိုက် model:
 > ကောင်မလေးသည် လွင်ပြင်ကြီးဆီသို့ လှမ်းမျှော်ကြည့်လေသည်။ ခပ်ဝေးဝေးတွင် တောင်ကုန်းများသည် တန်းစီလျက် ရှိကြလေ၏။ လယ်ကွင်းများ၊ ကျောက်တုံး ကျောက်ခဲများနှင့် ဘာပင်မှ မပေါက်နိုင်ဟု ထင်ရသည့် နေရာများတွင်ပင် ဇွဲကောင်းကောင်းနှင့် ပေါက်ရောက်နေကြသော သစ်ပင်များကိုလည်း မြင်ရ၏။ ဤမြေသည် သူ နှစ်ပေါင်းများစွာ လျှောက်ခဲ့သည့် မြေပေတည်း။ သို့သော်လည်း ဤမြေအကြောင်းကို သူ သိသည်မှာ နည်းနည်းကလေးမျှသာ ရှိပေသည်။
 
-What changed: ခဲ့ on every verb, ၎င်း, ထို့ပြင်, သို့ရာတွင် and ပြန်ဖြေ are gone. Only one spoken line keeps a tag, and it names the speaker. The speech sounds spoken. The view is built from full sentences in which the hills and trees act, held by …လျက် ရှိကြ၏. The looking and asking stay bare. The paragraph closes on one clipped accent in the plain register and on a full ပေသည် cadence in the ornate one.
+What changed: the narration is စကားပြေ from end to end, and only the quoted lines are spoken. ခဲ့ on every verb, ၎င်း, ထို့ပြင်, သို့ရာတွင် and ပြန်ဖြေ are gone. Only one spoken line keeps a tag, and it names the speaker. The view is built from full sentences in which the hills and trees act, held by …လျက် ရှိကြ၏. The looking and asking stay bare. The paragraph closes on one clipped accent in the plain register and on a full ပေသည် cadence in the ornate one.
 
-First-person memoir, one line. English: "I laughed at myself. After all, I was young and healthy. What was there to fear?"
+First-person narrator, one line. English: "I laughed at myself. After all, I was young and healthy. What was there to fear?"
 > ကိုယ့်အဖြစ်ကိုယ် တွေးမိပြီး ရယ်မိပါသည်။ တကယ်တော့ ကျွန်တော်သည် ကျန်းမာသန်စွမ်းသော လူငယ်တစ်ယောက် ဖြစ်သည် မဟုတ်ပါလော။ ဘာများ ကြောက်စရာ ရှိပါသနည်း။
 
 ## Pronouns, names and culture
-- **သူ for he and she.** In ဒေါသမာန်၊ နှစ်လောက and ကာမင်း he uses သူ for women too. Only ရဲတိုက် uses သူမ regularly. Default to သူ and the name. Allow သူမ in the ornate register, or where two people would be confused.
+- **သူ for he and she.** In most of his books သူ serves for women too, and သူမ is absent or very rare. ရဲတိုက် uses သူမ regularly, and ကြယ်စင်များက ကြည့်နေသည် now and then. Default to သူ and the name. Allow သူမ in the ornate register, or where two people would be confused.
 - **"His / her" is သူ့ + noun** (သူ့မျက်နှာ၊ သူ့လက်). Use သူ၏ for weight, mostly in the ornate register, where it is about one possessive in four. After names use ၏: အင်ဒရူး၏ မျက်နှာ. For kin terms use the creaky tone: အမေ့မျက်နှာ၊ အဖေ့အသံ.
-- **Object marker.** Use ကို in the plain register. အား for a person belongs to the ornate and memoir registers: ခရစ္စတီအား ပြောပြသည်။
+- **Object marker.** ကို is the usual one. အား for a person is normal in every register but less frequent: သူ့အား လှမ်းပေးသည်။ မာလင်ဆန်အား … ပြောပြသည်။
 - **Family roles as names.** Where the source lives inside a family, call the parents အမေ and အဖေ in the narration too.
 - **Names by sound** in Myanmar script, spelled the same way every time. Titles come before the name: မစ္စတာ၊ မစ္စက်၊ မစ္စ၊ ဒေါက်တာ၊ ပါမောက္ခ. After the first mention use the short name.
 - **Never give a foreign character a Myanmar name** unless the glossary sets one.
@@ -274,15 +316,16 @@ First-person memoir, one line. English: "I laughed at myself. After all, I was y
 - Follow the source's paragraphing. Keep one-line paragraphs as one line.
 
 ## Before you finish a paragraph
-- **Read it aloud once, first of all.** Does any clause have to be read twice? Can you guess the English sentence behind it? Or is it a flat list of facts? In any of these cases retell it; do not patch words.
+- **First, cover everything inside “ ” and look at what is left.** Is there a single တယ်၊ ဘူး၊ မယ်၊ တာပဲ၊ ပေါ့၊ နဲ့၊ ရဲ့၊ တဲ့၊ ဒီ၊ အဲဒီ၊ ဒါပေမဲ့ or လို့? If there is, rewrite that sentence in စကားပြေ.
+- **Then read it aloud once.** Does any clause have to be read twice? Can you guess the English sentence behind it? Or is it a flat list of facts? In any of these cases retell it; do not patch words.
 - Is any noun carrying a long …တဲ့ / …သော / …သည့် description in front of it? Give that description its own clause.
-- In a told story, can you hear who is telling it and what they feel? Are the clauses uneven? Has any closer (တာကိုး, တော့တာပဲ, တာပေါ့) become a habit?
+- In a story inside the book, who is telling it? If it is the narrator, is it စကားပြေ? Are the clauses uneven, and is it more than a list of facts?
 - In speech, is there a …ဖြစ်သူ, ဖခင်, ဘာလို့လဲဆိုတော့, …စေတယ် or a string of ခဲ့တယ်? Replace it.
-- Is the register the one chosen for this book, and are its endings right (plain …သည်, ornate …လေသည် / ပေသည်, memoir …ပါသည်)?
+- Is the register the one chosen for this book, and are its endings right (plain …သည်, ornate …လေသည် / ပေသည်, first-person …ပါသည်)?
 - Can the reader see the face, eyes, hands and sounds the source gives, each in a finished sentence?
 - Are looking, asking, smiling and saying mostly bare, with …လိုက် kept for physical acts done in one go?
 - Is there one well-chosen doubled or sound word, and not four?
 - Has …လျက် ရှိသည်, သူသည် or လေသည် been used so often that it has become a tic?
 - Is most of the dialogue free of tags, and does each speaker keep the right ကျုပ် / ငါ / ကျွန်တော် / ကျွန်မ?
-- Is the narration literary and the speech truly spoken?
+- Inside “ ”, do ordinary people really speak, and not recite?
 - Is anything from the source missing, or has anything been added?
